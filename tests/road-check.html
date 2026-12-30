@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">
+<title>Road data check</title></head>
+<body><h1>Road data check</h1><p>Examines the Vicmap road network of the Otways. It shows if the network has gaps.</p>
+<pre id="out" style="white-space:pre-wrap"></pre>
+<script type="module">
+import { loadAddresses, loadRoads } from '../shared/vicmap.js';
+import { attachAddresses, buildNetwork, components } from '../shared/network.js';
+const out = document.getElementById('out'), log = (...a) => { out.textContent += a.join(' ') + '\n'; };
+const count = (list, f) => { const m = new Map(); for (const x of list) { const k = f(x); m.set(k, (m.get(k) || 0) + 1); } return [...m].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, n]) => `${k}: ${n}`).join('; '); };
+const B = { west: 143.3, south: -38.87, east: 143.98, north: -38.45 };
+const [doc, places] = await Promise.all([loadRoads(B), loadAddresses(B)]);
+log('features', doc.features.length, '| ids', new Set(doc.features.map(f => f.id)).size);
+log('class/access/status/type:', count(doc.features, f => [f.properties.class_code, f.properties.vehicular_access, f.properties.road_status, f.properties.feature_type_code].join('/')));
+const gor = doc.features.filter(f => /great ocean/i.test(f.properties.ezi_road_name_label || ''));
+log('Great Ocean Road:', gor.length, '|', count(gor, f => [f.properties.ezi_road_name_label, f.properties.class_code, f.properties.vehicular_access, f.properties.road_status, f.geometry?.type].join('/')));
+log('longitudes of its parts:', gor.map(f => f.geometry.coordinates[0][0]).sort().map(v => v.toFixed(3)).join(' '));
+const net = buildNetwork(doc, B), { sets, connected } = components(net, new Map());
+log('edges', net.edges.length, 'nodes', net.nodes.length, 'exits', net.exits.size, 'left', net.left);
+const a = attachAddresses(net, places);
+log('addresses', places.features.length, 'primary', count(places.features, f => f.properties.is_primary), 'used', a.list.length, 'far', a.far);
+const parts = new Map();
+for (const e of net.edges) { const k = sets.find(e.a), p = parts.get(k) || { km: 0, n: 0, on: connected.has(k), names: [], w: 180, e: -180, s: 90, no: -90, ad: 0 }; p.km += e.len / 1000; p.n++; p.names.push(e.name); for (const [x, y] of e.line) { p.w = Math.min(p.w, x); p.e = Math.max(p.e, x); p.s = Math.min(p.s, y); p.no = Math.max(p.no, y); } parts.set(k, p); }
+for (const ad of a.list) parts.get(sets.find(net.edges[ad.edge].a)).ad++;
+log('parts', parts.size);
+for (const p of [...parts.values()].sort((x, y) => y.km - x.km).slice(0, 12)) log(`${p.on ? 'connected' : 'NOT connected'}: ${p.n} edges, ${p.km.toFixed(0)} km, ${p.ad} addresses, ${p.w.toFixed(3)} ${p.s.toFixed(3)} ${p.e.toFixed(3)} ${p.no.toFixed(3)}, ${count(p.names, n => n).slice(0, 160)}`);
+// Ends of roads that are very near to a different road part, but do not share a node with it.
+const ends = net.nodes.map((n, i) => ({ ...n, i, part: sets.find(i) })).filter(n => n.edges.length === 1);
+let near = 0; const sample = [];
+for (const n of ends) for (const m of net.nodes.keys()) if (sets.find(m) !== n.part && Math.hypot((net.nodes[m].lon - n.lon) * 0.78, net.nodes[m].lat - n.lat) < 2e-5) { near++; if (sample.length < 12) sample.push(`${n.lon},${n.lat} ${net.edges[n.edges[0]].name}`); }
+log('ends within 2 m of a different part:', near, '|', sample.join(' | '));
+log('DONE');
+</script></body></html>
