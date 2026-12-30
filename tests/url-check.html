@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">
+<title>Address check</title></head>
+<body><h1>Address check</h1>
+<p>Shows if a browser can read a data address from this site. Put the addresses in the page address: <code>#["https://...", "https://..."]</code>. No data goes to a different place.</p>
+<pre id="out" style="white-space:pre-wrap"></pre>
+<script type="module">
+const out = document.getElementById('out'), log = t => { out.textContent += t + '\n'; };
+let list = [];
+try { list = JSON.parse(decodeURIComponent(location.hash.slice(1) || '[]')); } catch { log('The list is not valid.'); }
+for (const url of list.filter(u => typeof u === 'string' && u.startsWith('https://'))) {
+  const t = performance.now(); log('== ' + url);
+  try {
+    const r = await fetch(url, { credentials: 'omit' }), text = await r.text();
+    log(`${r.status} ${r.headers.get('content-type')}, ${text.length} characters, ${Math.round(performance.now() - t)} ms`);
+    log(text.slice(0, 1500));
+  } catch (e) { log(`FAILED: ${e.message}`); }
+}
+log('DONE');
+</script></body></html>
