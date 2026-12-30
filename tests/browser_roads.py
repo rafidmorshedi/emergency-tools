@@ -115,6 +115,8 @@ with sync_playwright() as p:
     print('3 crews', first, '8 crews', wait()); assert wait() <= first and not pg.is_visible('#planStale')
     # Stop, then continue with the same data.
     pg.fill('#crews', '2'); pg.click('#go'); pg.click('#cancel'); pg.wait_for_selector('#go:not([hidden])'); pg.wait_for_timeout(500); assert number(pg) == fire
+    # A new load keeps the affected area.
+    pg.click('#reload'); pg.wait_for_function(f"document.getElementById('headline').textContent.startsWith('{fire} ')", timeout=20000); assert pg.locator('#shapes li').count() == 1 and pg.is_hidden('#outside')
     assert not pg.errors, pg.errors
 
     pg = page_for(b, viewport={'width': 1280, 'height': 800}); load(pg); upload(pg, 'fire.geojson', json.dumps(FIRE).encode()); pg.click('#go'); pg.wait_for_selector('#plan:not([hidden])', timeout=60000)

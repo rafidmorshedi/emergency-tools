@@ -63,7 +63,10 @@ export function makePlan(net, addresses, blocks, settings, onProgress = () => {}
     const n = accessNode(net, blocks, ad);
     if (n < 0) { jobs[jobOf.get(ad.edge)].on++; isolated++; } else if (!isOn(comp(n))) { weight.set(comp(n), (weight.get(comp(n)) || 0) + 1); isolated++; }
   }
-  const order = priorities(jobs, weight, isOn), needed = new Set(order);
+  // The work starts from the roads that the crews can reach. A different road out of the area is not a start point,
+  // because the app does not know the roads outside the area.
+  const reach = new Set(settings.bases.map(comp));
+  const order = priorities(jobs, weight, c => reach.has(c)), needed = new Set(order);
   let use = jobs.map((_, i) => i);
   if (!settings.all) use = use.filter(i => needed.has(i));
   if (!use.length) return { jobs: [], crews: [], isolated, events: [], needed: 0, notReached: 0, hours: 0 };
@@ -135,7 +138,7 @@ export function makePlan(net, addresses, blocks, settings, onProgress = () => {}
       last = Math.max(last, t);
     }
     const back = events.reduce((s, e) => s + e.count, 0);
-    return { events, wait: isolated ? (sum + (isolated - back) * 10 * last) / isolated : 0, back, hours: last };
+    return { events, wait: isolated ? (sum + (isolated - back) * 10 * last) / isolated : 0, mean: back ? sum / back : 0, back, hours: last };
   }
   const goal = p => {
     const travel = p.crews.reduce((s, c) => s + c.travel, 0), miss = p.left * 1000;
@@ -170,7 +173,7 @@ export function makePlan(net, addresses, blocks, settings, onProgress = () => {}
         return { ...x, path, km: path.reduce((s, [id]) => s + net.edges[id].len / 1000, 0) };
       })
     }));
-    const sum = q => ({ wait: q.wait, travel: q.crews.reduce((s, c) => s + c.travel, 0), hours: q.hours });
+    const sum = q => ({ wait: q.mean, back: q.back, travel: q.crews.reduce((s, c) => s + c.travel, 0), hours: q.hours });
     return { jobs: jobs.map((j, i) => ({ ...j, needed: needed.has(i), used: used.has(i), finish: p.finish[i] })), crews, isolated, back: p.back, events: p.events, hours: p.hours, needed: needed.size, notReached: p.left, plan: sum(p), nearest: sum(first), tries: count };
   }
 }

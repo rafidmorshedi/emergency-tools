@@ -107,8 +107,10 @@ export class Sets {
 export function components(net, blocks) {
   const sets = new Sets(net.nodes.length);
   for (const e of net.edges) if (!blocks.has(e.id)) sets.join(e.a, e.b);
+  // If the affected area also covers the point where a road leaves the area, that road is not a connection to the outside.
+  const shut = (n, id) => { const b = blocks.get(id), e = net.edges[id]; return !!b && ((e.a === n && b[0][0] < 1e-9 && b[0][1] > 0) || (e.b === n && b[b.length - 1][1] > 1 - 1e-9 && b[b.length - 1][0] < 1)); };
   const connected = new Set();
-  for (const n of net.exits) connected.add(sets.find(n));
+  for (const n of net.exits) if (!net.nodes[n].edges.every(id => shut(n, id))) connected.add(sets.find(n));
   return { sets, connected };
 }
 // Gives the network part that an address can use: a node, or -1 if the address is between blocked points.

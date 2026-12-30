@@ -50,6 +50,7 @@
     <input id="file" type="file" accept=".geojson,.json,.kml,.kmz,.zip" hidden>
     <p class="note">Files: GeoJSON, KML, KMZ or a zipped shapefile. An area blocks the roads in it. A line blocks each road that it crosses. A point blocks the road next to it. The file stays on your device.</p>
     <ul id="shapes" class="items"></ul>
+    <p id="outside" class="note" hidden>The affected area continues outside the dashed line, and the app does not include the roads there. To include them, move the map, select "Use the current map view as the area", and load the roads again. The app keeps the affected area.</p>
   </section>
 
   <form id="settings" hidden>
@@ -89,7 +90,7 @@
 
   <details>
     <summary>Method and limits</summary>
-    <p>An address is isolated if no open road connects it to a road that leaves the area. The app counts each road that crosses the edge of the area as a connection to the outside. It does not know if that road is open further away.</p>
+    <p>An address is isolated if no open road connects it to a road that leaves the area. The app counts each road that crosses the edge of the area as a connection to the outside. It does not know if that road is open further away. A road that leaves the area in the affected area does not count.</p>
     <p>The count is of addresses, not people. Some addresses have no house or have no permanent resident.</p>
     <p>The app assumes that each road in an affected area is blocked until a crew clears it. This is not always correct. Tap a road to open it if you know that it is open.</p>
     <p>The crew plan drives on open roads only. A road that one crew clears becomes available to the other crews at that time. The app compares many plans and keeps the best one. The result is good, but it is not always the best possible one. The plan does not include the return to the base, breaks, fuel, night work, or roads that become blocked again.</p>

@@ -62,7 +62,7 @@ These tests use invented terrain. Nobody has compared the results with real towe
 1. Load the roads and addresses of the area. Remove trails, roads that the data marks as closed, and (as the default) 4WD tracks.
 2. Connect each address to the nearest road, to a maximum of 1 km.
 3. Find the road sections in each affected area, on each crossing line and near each damage point (50 m).
-4. An address is isolated if no open road connects it to a road that crosses the edge of the area.
+4. An address is isolated if no open road connects it to a road that crosses the edge of the area. A crossing in the affected area does not count.
 5. For the crew plan, first find the path that reconnects the most addresses for each hour of work. Repeat until all are connected.
 6. Give the jobs to the crews. A crew uses only roads that are open at that time. Then change the order many times and keep the best plan.
 
@@ -85,6 +85,7 @@ The problem is a crew scheduling and routing problem. The exact answer is not pr
 
 ## Data
 
+- **Completeness:** the Vicmap server sends 5,000 records at most for each request and gives no error. `shared/vicmap.js` loads all pages and compares the total. Do not remove this check.
 - **Terrain:** [Terrain Tiles](https://registry.opendata.aws/terrain-tiles) (Mapzen, AWS Open Data). See the [required attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 - **Tree heights:** [Canopy Height Maps, version 2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) (Meta and World Resources Institute, CC BY 4.0). The original server does not permit direct browser access, so the app uses the [copy on Source Cooperative](https://source.coop/tge-labs/meta-chm-v2).
 - **Roads, addresses and fire history:** Vicmap Transport, Vicmap Address and Fire History, © State of Victoria, CC BY 4.0. The browser reads them from the government web feature service. They cover Victoria only.

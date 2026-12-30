@@ -166,3 +166,22 @@ test('data load: all pages, and an error if records are missing', async () => {
     globalThis.fetch = server(3); await assert.rejects(loadRoads(B), /not complete/);
   } finally { globalThis.fetch = old; }
 });
+
+test('plan: jobs start from the side that the crews can reach', () => {
+  // West exit - 1 - 2 - 3 - east exit. The road between 2 and 3 is blocked, and the houses are near the east exit.
+  const n = buildNetwork(fc([road(1, 1, 2, [[142.99, -38.05], [143.03, -38.05]], 3), road(2, 2, 3, [[143.03, -38.05], [143.06, -38.05]], 3), road(3, 3, 4, [[143.06, -38.05], [143.08, -38.05]], 3), road(4, 4, 5, [[143.08, -38.05], [143.11, -38.05]], 3)]), B);
+  assert.equal(n.exits.size, 2);
+  const a = attachAddresses(n, fc([house(143.07, -38.0501)])).list, area = blockedSections(n, readShapes(square(143.04, -38.06, 143.2, -38.04)), edgeFinder(n)).blocks;
+  assert.equal(isolation(n, a, area).lost.length, 1);
+  const p = makePlan(n, a, area, { ...S, all: false, bases: [n.edges[0].b] }, () => {}, 100);
+  assert.equal(p.back, 1); assert.equal(p.notReached, 0);
+  assert.deepEqual(p.crews[0].jobs.map(j => p.jobs[j.job].edge), [1, 2]);
+});
+
+test('a road out of the area does not count if the affected area covers its end', () => {
+  const n = buildNetwork(fc([road(1, 1, 2, [[143.05, -38.05], [143.08, -38.05]], 3), road(2, 2, 3, [[143.08, -38.05], [143.11, -38.05]], 3), road(3, 1, 4, [[143.05, -38.05], [143.05, -38.09]])]), B);
+  const a = attachAddresses(n, fc([house(143.0501, -38.09), house(143.115, -38.0501)])).list, find = edgeFinder(n);
+  assert.equal(isolation(n, a, blockedSections(n, readShapes(square(143.09, -38.06, 143.2, -38.04)), find).blocks).lost.length, a.length);
+  // A blocked point on the road keeps the far end connected.
+  assert.equal(isolation(n, a, new Map([[1, [[0.5, 0.5]]]])).lost.length, 1);
+});

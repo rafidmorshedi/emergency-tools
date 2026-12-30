@@ -62,11 +62,11 @@ async function load() {
   } catch (e) { if (id === run) fail(e.message); }
 }
 function reset() {
-  worker?.terminate(); worker = null; net = closed = docs = null; shapes = []; manual = []; opened = new Set(); bases = [];
-  setMode(''); dropPlan(); hazard.clearLayers(); dots.clearLayers(); pins.clearLayers(); map.closePopup();
+  worker?.terminate(); worker = null; net = closed = docs = null; manual = []; opened = new Set(); bases = [];
+  setMode(''); dropPlan(); dots.clearLayers(); pins.clearLayers(); map.closePopup();
   for (const l of Object.values(roads)) l.setLatLngs([]);
   for (const s of ['results', 'blocks', 'settings', 'reload']) $(s).hidden = true;
-  $('start').hidden = false; $('shapes').replaceChildren(); document.body.classList.remove('loaded');
+  $('start').hidden = false; document.body.classList.remove('loaded');
 }
 async function fires(area, id) {
   const put = (...o) => $('fires').replaceChildren(...o), opt = (t, v = '') => { const o = el('option', t); o.value = v; return o; };
@@ -91,7 +91,7 @@ const ON = {
   },
   closed(d) {
     d.shapes.forEach((s, i) => { if (shapes[i]) Object.assign(shapes[i], s); });
-    closed = d; closed.now = d; drawState(d, new Set()); headline(); drawShapes(); stale();
+    closed = d; closed.now = d; drawState(d, new Set()); headline(); drawShapes(); stale(); outside();
     if (ON.after) { const f = ON.after; ON.after = null; f(); }
   },
   status(d) { if (d.tag === tag) drawState(d, new Set(clearedAt(timeNow()))); },
@@ -142,6 +142,11 @@ $('allGroups').onclick = () => drawGroups(true);
 
 // ---- Affected areas ----
 function addShape(doc, name) { shapes.push({ doc, name }); ON.after = () => { const b = hazard.getBounds(); if (b.isValid()) map.fitBounds(b, { padding: [20, 20], maxZoom: 13 }); }; update(); }
+// Tells the user if the affected area is larger than the road data.
+function outside() {
+  const b = hazard.getBounds(), out = shapes.length && b.isValid() && !L.latLngBounds(corners(docs.bounds)).pad(0.002).contains(b);
+  $('outside').hidden = !out;
+}
 function drawShapes() {
   hazard.clearLayers(); shapes.forEach(s => hazard.addData(s.doc));
   const rows = shapes.map((s, i) => [s.name, s.roads ? many(s.roads, 'road section') : 'No road is in it', s.missed ? `${many(s.missed, 'point is', 'points are')} more than 50 m from a road, and the app does not use ${s.missed > 1 ? 'them' : 'it'}` : '', () => { shapes.splice(i, 1); update(); }]);
@@ -239,10 +244,10 @@ const timeNow = () => (plan ? $('time').value / 1000 * plan.hours : 0);
 const clearedAt = t => (plan ? plan.crews.flatMap(c => c.jobs.filter(j => j.finish <= t + 1e-9).map(j => j.edge)) : []);
 function planText() {
   const p = plan, a = p.plan, b = p.nearest;
-  $('planHead').textContent = p.isolated && p.back ? `${p.back === p.isolated ? 'All' : num(p.back)} isolated addresses are reconnected in ${long(p.events[p.events.length - 1].t)}` : `The crews clear the roads in ${long(p.hours)}`;
+  $('planHead').textContent = p.isolated && p.back ? `${p.back === p.isolated ? 'All' : `${num(p.back)} of ${num(p.isolated)}`} isolated addresses are reconnected in ${long(p.events[p.events.length - 1].t)}` : `The crews clear the roads in ${long(p.hours)}`;
   const parts = [`${many(p.crews.length, 'crew')} clear ${many(p.crews.reduce((s, c) => s + c.jobs.length, 0), 'road section')} in ${long(p.hours)}, with ${a.travel.toFixed(1)} h of travel in total.`];
-  if (p.back) parts.push(`An isolated address waits ${long(a.wait)} on average.`);
-  if (p.back && b.wait > a.wait * 1.005) parts.push(`If each crew always goes to the nearest blocked road, the average is ${long(b.wait)}, with ${b.travel.toFixed(1)} h of travel.`);
+  if (p.back) parts.push(`${p.back === p.isolated ? 'An isolated address' : 'Each of these addresses'} waits ${long(a.wait)} on average.`);
+  if (p.back && b.back === a.back && b.wait > a.wait * 1.005) parts.push(`If each crew always goes to the nearest blocked road, the average is ${long(b.wait)}, with ${b.travel.toFixed(1)} h of travel.`);
   if (p.isolated > p.back) parts.push(`${many(p.isolated - p.back, 'address stays', 'addresses stay')} isolated, because no crew can reach the roads.`);
   if (p.notReached) parts.push(`The crews cannot reach ${many(p.notReached, 'road section')}.`);
   if (p.moved) parts.push('A crew base is not near a connected road, so the crews start at the nearest one.');
