@@ -1,0 +1,18 @@
+@font-face { font-family: Overpass; src: url(../vendor/overpass/overpass-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  --paper: #eef3f0; --sheet: #fbfdfc; --ink: #12332c; --soft: #4b665f; --line: #c3d1cb;
+  --act: #14584a; --on-act: #ffffff; --one: #f2b200; --two: #0a5c93; --warn: #8f2413; --warn-bg: #fbe6e0;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #10211d; --sheet: #182c27; --ink: #e6f0ec; --soft: #a3bab3; --line: #35504a;
+    --act: #7fd0ba; --on-act: #0c241e; --two: #57a9de; --warn: #ffb9a8; --warn-bg: #47211a; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1rem/1.45 Overpass, "Segoe UI", sans-serif; }
+h1, h2, p, ol, ul, dl, dd, fieldset { margin: 0; padding: 0; }
+a { color: var(--act); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--two); outline-offset: 2px; }
+[hidden] { display: none !important; }

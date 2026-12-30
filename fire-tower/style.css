@@ -1,0 +1,68 @@
+#map { height: 54vh; height: 54svh; background: var(--line); z-index: 0; }
+#panel { padding: 1.1rem 1.1rem 3rem; display: grid; gap: 1.4rem; background: var(--sheet); }
+#panel > * { min-width: 0; }
+h1 { font-size: 1.5rem; font-weight: 800; line-height: 1.15; }
+h2 { font-size: 1.2rem; font-weight: 700; line-height: 1.25; }
+#headline { font-size: 1.75rem; font-weight: 800; line-height: 1.12; text-wrap: balance; }
+.note, #sub { color: var(--soft); font-size: .92rem; }
+#sub { margin-top: .4rem; }
+.flag, #error { background: var(--warn-bg); color: var(--warn); padding: .7rem .85rem; border-radius: 4px; }
+#error p { margin-bottom: .6rem; }
+#status { display: grid; grid-template-columns: 1fr auto; gap: .4rem .8rem; align-items: center; }
+#status progress { grid-column: 1; width: 100%; height: .6rem; accent-color: var(--act); }
+#status button { grid-row: 1 / 3; grid-column: 2; }
+.plain { background: transparent; border: 1.5px solid var(--act); color: var(--act); border-radius: 4px; min-height: 44px; padding: .5rem .85rem; font-weight: 600; }
+.plain[aria-pressed=true] { background: var(--act); color: var(--on-act); }
+#go { width: 100%; min-height: 52px; border: 0; border-radius: 4px; background: var(--act); color: var(--on-act); font-weight: 700; font-size: 1.1rem; }
+#go:disabled { opacity: .55; cursor: default; }
+.row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+
+/* The chart is also the control: tap a column to select the number of towers. */
+#chart { border: 0; margin: 1.2rem 0 1rem; min-width: 0; }
+#chart legend { font-size: .92rem; color: var(--soft); padding: 0; margin-bottom: .5rem; }
+#bars { display: flex; gap: 4px; }
+#bars label { flex: 1 1 0; min-width: 0; text-align: center; cursor: pointer; font-variant-numeric: tabular-nums; }
+#bars input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#bars .track { height: 6.5rem; display: flex; flex-direction: column; justify-content: flex-end; border-bottom: 2px solid var(--ink); }
+#bars .pct { font-size: .8rem; color: var(--soft); }
+#bars .col { background: var(--line); border-radius: 3px 3px 0 0; }
+#bars .n { display: block; padding: .3rem 0; font-weight: 600; }
+#bars input:checked ~ .track .col { background: var(--act); }
+#bars input:checked ~ .track .pct { color: var(--ink); font-weight: 700; }
+#bars input:checked ~ .n { background: var(--act); color: var(--on-act); border-radius: 0 0 4px 4px; }
+#bars input:focus-visible ~ .n { outline: 3px solid var(--two); outline-offset: 2px; }
+
+#legend { list-style: none; display: grid; gap: .25rem; margin-bottom: .5rem; }
+#legend i { display: inline-block; width: 1.1rem; height: 1.1rem; margin-right: .5rem; vertical-align: -.2rem; border-radius: 2px; border: 1px solid var(--soft); }
+#legend .one { background: #f2b200; } #legend .two { background: #0a5c93; }
+#towers { list-style: none; margin-top: 1rem; border-top: 1px solid var(--line); }
+#towers button { width: 100%; display: grid; grid-template-columns: 2.4rem 1fr auto; gap: .6rem; align-items: center; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: .6rem 0; }
+#towers .where { font-variant-numeric: tabular-nums; }
+#towers .where small { display: block; color: var(--soft); font-size: .85rem; }
+#towers .plus { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+form { display: grid; gap: .55rem; border-top: 2px solid var(--ink); padding-top: 1.2rem; }
+form label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+form label span { white-space: nowrap; }
+form input, form select { min-height: 44px; border: 1.5px solid var(--line); border-radius: 4px; background: var(--paper); padding: .3rem .5rem; font-size: 1rem; }
+form input { width: 5rem; text-align: right; } form input:invalid { border-color: var(--warn); }
+.area { display: grid; gap: .6rem; margin: .6rem 0; }
+#fixed { list-style: none; }
+#fixed li { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+#fixed button { min-height: 44px; background: none; border: 0; color: var(--act); font-weight: 600; text-decoration: underline; }
+summary { font-weight: 700; padding: .4rem 0; cursor: pointer; }
+details p { margin-top: .6rem; font-size: .95rem; max-width: 65ch; }
+
+/* Marker: the sighting ring of a fire finder. */
+.ring { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font: 800 15px/1 Overpass, sans-serif; color: #12332c; padding-top: 2px;
+  background: radial-gradient(#fff 0 55%, transparent 56%), repeating-conic-gradient(from -4deg, #12332c 0 8deg, #fff 8deg 30deg); box-shadow: 0 0 0 2px #12332c, 0 1px 5px #0008; }
+.ring.fixed { border-radius: 5px; background: #12332c; color: #fff; }
+#towers .ring { width: 32px; height: 32px; margin-left: 2px; }
+.leaflet-container { font: inherit; } .leaflet-control-attribution { font-size: 11px; }
+.placing { cursor: crosshair; }
+
+@media (min-width: 800px) {
+  body { display: grid; grid-template-columns: 25rem 1fr; height: 100vh; }
+  #map { grid-column: 2; grid-row: 1; height: 100vh; }
+  #panel { grid-column: 1; grid-row: 1; overflow-y: auto; align-content: start; padding: 1.5rem; }
+}
