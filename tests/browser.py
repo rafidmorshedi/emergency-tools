@@ -50,6 +50,7 @@ with sync_playwright() as p:
     assert head.startswith('3 towers can see'), head
     assert pg.evaluate('document.documentElement.scrollWidth') <= 390, 'page is too wide'
     assert pg.locator('#towers li').count() == 3
+    assert sum(int(pg.inner_text(i)[:-1]) for i in ('#oneShare', '#twoShare', '#noneShare')) == 100
     shot(pg, 'phone', full_page=True)
     pg.locator('#bars label').nth(4).click()
     assert pg.inner_text('#headline').startswith('5 towers'), pg.inner_text('#headline')

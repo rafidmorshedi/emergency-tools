@@ -67,3 +67,5 @@ details p { margin-top: .6rem; font-size: .95rem; max-width: 65ch; }
   #panel { grid-column: 1; grid-row: 1; overflow-y: auto; align-content: start; padding: 1.5rem; }
 }
 #error button { margin: 0 .5rem .5rem 0; }
+/* A grey base map makes the coverage colours clear. The forest on the map is green. */
+.leaflet-tile-pane { filter: grayscale(1) contrast(.92) brightness(1.04); }

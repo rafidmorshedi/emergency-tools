@@ -169,7 +169,9 @@ function showNumber() {
 }
 
 function drawPicture(d) {
-  $('oneShare').textContent = pct(d.seen - d.twice); $('twoShare').textContent = pct(d.twice); $('noneShare').textContent = pct(1 - d.seen);
+  // Round so that the three values add up to 100% and agree with the headline.
+  const seen = Math.round(d.seen * 100), twice = Math.min(seen, Math.round(d.twice * 100));
+  $('oneShare').textContent = `${seen - twice}%`; $('twoShare').textContent = `${twice}%`; $('noneShare').textContent = `${100 - seen}%`;
   const c = document.createElement('canvas'); c.width = d.w; c.height = d.h;
   c.getContext('2d').putImageData(new ImageData(d.px, d.w, d.h), 0, 0);
   const next = L.imageOverlay(c.toDataURL(), toLeaflet(result.bounds), { interactive: false, alt: 'Land that the towers can see' }).addTo(map);

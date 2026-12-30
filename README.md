@@ -1,5 +1,7 @@
 # Emergency tools
 
+**Open the apps:** https://rafidmorshedi.github.io/emergency-tools/
+
 Small static web apps for emergency planning, training and study. They have no server and no build step.
 
 This repository is only for the static apps. The larger platform, Emergency Mapper, has its own repository. Do not import code from one into the other. If they must exchange data, use exported files such as GeoJSON.
