@@ -2,7 +2,7 @@
 const $ = id => document.getElementById(id);
 const NUMBERS = ['tower', 'target', 'trees', 'range'];
 const DEFAULTS = {
-  tower: 30, target: 50, trees: 0, range: 20, count: 120, detail: 60, n: 3, fixed: [],
+  tower: 30, target: 50, trees: 0, map: false, range: 20, count: 120, detail: 60, n: 3, fixed: [],
   bounds: { west: 143.3, south: -38.87, east: 143.98, north: -38.45 } // Otways, Victoria
 };
 const LIMITS = { tower: [1, 150], target: [0, 1000], trees: [0, 100], range: [1, 40] };
@@ -13,7 +13,7 @@ const km2 = m2 => `${Math.round(m2 / 1e6).toLocaleString('en-AU')} km²`;
 const coord = p => `${Math.abs(p.lat).toFixed(4)}° ${p.lat < 0 ? 'S' : 'N'}, ${Math.abs(p.lon).toFixed(4)}° ${p.lon < 0 ? 'W' : 'E'}`;
 
 const settings = readLink();
-let result = null, resultSettings = null, picture = null, placing = false, worker = null, practice = new URLSearchParams(location.search).has('practice');
+let result = null, resultSettings = null, picture = null, placing = false, worker = null, clock = 0, practice = new URLSearchParams(location.search).has('practice');
 
 const map = L.map('map', { zoomSnap: 0.5 });
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -35,6 +35,7 @@ function readLink() {
   }
   if (['60', '120', '240'].includes(q.get('count'))) s.count = Number(q.get('count'));
   if (['60', '30'].includes(q.get('detail'))) s.detail = Number(q.get('detail'));
+  s.map = q.get('map') === '1';
   const n = Number(q.get('n')); if (Number.isInteger(n) && n >= 1 && n <= 8) s.n = n;
   const a = (q.get('area') || '').split(',').map(Number);
   if (a.length === 4 && a.every(Number.isFinite)) {
@@ -49,6 +50,7 @@ function readLink() {
 function link(s) {
   const q = new URLSearchParams();
   for (const k of [...NUMBERS, 'count', 'detail', 'n']) q.set(k, s[k]);
+  q.set('map', s.map ? 1 : 0);
   const b = s.bounds;
   q.set('area', [b.west, b.south, b.east, b.north].map(v => v.toFixed(4)).join());
   if (s.fixed.length) q.set('fixed', s.fixed.map(f => `${f.lat.toFixed(5)},${f.lon.toFixed(5)}`).join(';'));
@@ -68,6 +70,7 @@ function areaProblem(b) {
 
 function drawSettings() {
   for (const k of [...NUMBERS, 'count', 'detail']) $(k).value = settings[k];
+  $('map-on').checked = settings.map; $('treesRow').hidden = $('trees').disabled = settings.map;
   const { x, y } = span(settings.bounds);
   $('areaText').textContent = `Area: ${x.toFixed(0)} × ${y.toFixed(0)} km. The dashed line shows it.`;
   areaBox.setBounds(toLeaflet(settings.bounds));
@@ -83,7 +86,7 @@ function drawSettings() {
     return li;
   }));
 }
-const inputs = s => JSON.stringify([NUMBERS.map(k => s[k]), s.count, s.detail, s.bounds, s.fixed]);
+const inputs = s => JSON.stringify([NUMBERS.map(k => s[k]), s.map, s.count, s.detail, s.bounds, s.fixed]);
 function checkStale() { $('stale').hidden = !(resultSettings && inputs(settings) !== inputs(resultSettings)); }
 function icon(text, fixed) {
   const d = document.createElement('div');
@@ -96,23 +99,31 @@ function calculate() {
   worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   const used = structuredClone(settings);
   worker.onmessage = ({ data }) => {
-    if (data.type === 'progress') { $('statusText').textContent = data.text; $('bar').value = data.value; }
+    if (data.type === 'progress') showProgress(data);
     else if (data.type === 'error') fail(data.message);
     else if (data.type === 'done') finish(data, used);
     else if (data.type === 'picture' && data.n === settings.n) drawPicture(data);
   };
   worker.onerror = e => { e.preventDefault(); fail('The calculation did not start. This browser is possibly too old.'); };
-  $('error').hidden = true; $('status').hidden = false; $('go').disabled = true;
-  $('statusText').textContent = 'Starting'; $('bar').value = 0;
+  $('error').hidden = true; $('start').hidden = true; $('go').hidden = true; $('status').hidden = false;
+  showProgress({ step: 0, text: 'Start the calculation', detail: '', value: 0 });
+  // The clock runs separately, so the user can see that the app still operates.
+  const begin = Date.now(), tick = () => { $('clock').textContent = `Time: ${Math.floor((Date.now() - begin) / 1000)} s`; };
+  clearInterval(clock); tick(); clock = setInterval(tick, 1000);
   clearResult();
   worker.postMessage({ type: 'run', settings: { ...used, range: used.range * 1000, practice } });
+}
+function showProgress(p) {
+  const text = p.step ? `Step ${p.step} of ${p.steps}: ${p.text}` : p.text;
+  if ($('statusText').textContent !== text) $('statusText').textContent = text;
+  $('statusDetail').textContent = p.detail; $('bar').value = p.value;
 }
 function clearResult() {
   result = resultSettings = null;
   $('results').hidden = true; $('stale').hidden = true; $('practiceNote').hidden = true;
   picture?.remove(); picture = null; towers.clearLayers(); reach.remove();
 }
-function idle() { $('status').hidden = true; $('go').disabled = false; }
+function idle() { clearInterval(clock); $('status').hidden = true; $('go').hidden = false; }
 function fail(message) { idle(); $('errorText').textContent = message; $('error').hidden = false; }
 
 function finish(data, used) {
@@ -137,6 +148,11 @@ function finish(data, used) {
   showNumber(); checkStale();
 }
 
+function treeText() {
+  const t = result.trees, s = resultSettings;
+  if (t) return `The result includes the tree height map. The average tree height is ${t.mean.toFixed(0)} m.` + (t.missing > 0.005 ? ` The map has no data for ${pct(t.missing)} of the land, and the app uses 0 m there.` : '');
+  return s.trees ? `The result includes ${s.trees} m trees on all land.` : 'The result does not include trees.';
+}
 const chosenSites = () => result.results[settings.n - 1].sites.map(i => result.sites[i]);
 
 function showNumber() {
@@ -146,8 +162,9 @@ function showNumber() {
   const gap = (r.upper - r.area) / result.landArea;
   $('sub').textContent = `That is ${km2(r.area)} of ${km2(result.landArea)}. ` +
     (gap < 0.005 ? `This is the best result, or very near it, for the ${result.sites.length} sites tested.`
+      : r.upper > 0.995 * result.landArea ? `The app tested ${result.sites.length} sites.`
       : `No other choice from the ${result.sites.length} sites tested can see more than ${pct(r.upper / result.landArea)}.`) +
-    ` Terrain cells are ${Math.round(result.cell)} m.` +
+    ` Terrain cells are ${Math.round(result.cell)} m. ${treeText()}` +
     (result.fixedOutside ? ` ${result.fixedOutside} existing ${result.fixedOutside > 1 ? 'towers are' : 'tower is'} outside the area and not included.` : '');
   towers.clearLayers(); reach.remove();
   $('towers').replaceChildren(...chosenSites().map((s, i) => {
@@ -159,7 +176,7 @@ function showNumber() {
     b.innerHTML = '<span class="ring"></span><span class="where"><small></small></span><span class="plus"></span>';
     b.querySelector('.ring').textContent = i + 1;
     b.querySelector('.where').prepend(coord(s));
-    b.querySelector('small').textContent = `Ground at ${Math.round(s.ground)} m`;
+    b.querySelector('small').textContent = `Ground at ${Math.round(s.ground)} m` + (s.trees ? `, trees near it up to ${s.trees} m` : '');
     b.querySelector('.plus').textContent = `+${(r.added[i] / result.landArea * 100).toFixed(1)}%`;
     b.onclick = () => { select(); map.panTo([s.lat, s.lon]); if (innerWidth < 800) $('map').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
     li.append(b);
@@ -180,12 +197,13 @@ function drawPicture(d) {
 
 $('settings').oninput = () => {
   for (const k of [...NUMBERS, 'count', 'detail']) if ($(k).value !== '' && $(k).checkValidity()) settings[k] = Number($(k).value);
+  settings.map = $('map-on').checked; $('treesRow').hidden = $('trees').disabled = settings.map;
   checkStale();
 };
-$('settings').onsubmit = e => { e.preventDefault(); calculate(); if (innerWidth < 800) scrollTo({ top: 0 }); };
+$('settings').onsubmit = e => { e.preventDefault(); if (innerWidth < 800) scrollTo({ top: 0 }); calculate(); };
 $('retry').onclick = () => { practice = false; calculate(); };
 $('practice').onclick = () => { practice = true; calculate(); };
-$('cancel').onclick = () => { worker?.terminate(); idle(); };
+$('cancel').onclick = () => { worker?.terminate(); idle(); $('start').textContent = 'The calculation stopped. Select Calculate to start again.'; $('start').hidden = false; };
 $('useView').onclick = () => {
   const v = map.getBounds(), b = { west: v.getWest(), south: v.getSouth(), east: v.getEast(), north: v.getNorth() }, bad = areaProblem(b);
   $('areaText').textContent = bad;
@@ -218,7 +236,8 @@ $('export').onclick = () => {
       tool: 'fire-tower', version: '0.1', created_at: new Date().toISOString(), authority: 'research_estimate',
       warning: 'For planning and training only. Not for operational use.',
       terrain: practice ? 'invented practice terrain' : `Terrain Tiles (Mapzen, AWS Open Data), zoom ${result.zoom}`, cell_size_m: Math.round(result.cell),
-      area: result.bounds, tower_height_m: s.tower, smoke_height_m: s.target, tree_height_m: s.trees, view_distance_km: s.range,
+      area: result.bounds, tower_height_m: s.tower, smoke_height_m: s.target, tree_heights: result.trees ? 'Meta and WRI Canopy Height Map v2, CC BY 4.0, averaged to terrain cells' : `${s.trees} m on all land`,
+      tree_map_missing_share: result.trees ? +result.trees.missing.toFixed(3) : null, view_distance_km: s.range,
       sites_tested: result.sites.length, land_area_km2: +(result.landArea / 1e6).toFixed(2), seen_area_km2: +(r.area / 1e6).toFixed(2)
     },
     features: [
@@ -233,4 +252,3 @@ $('export').onclick = () => {
 };
 
 drawSettings();
-calculate();

@@ -17,7 +17,7 @@ This repository is only for the static apps. The larger platform, Emergency Mapp
 ```
 npm start          # then open http://localhost:8000
 npm test           # calculation tests (Node 22)
-python3 tests/browser.py   # browser test (needs Playwright)
+python3 tests/browser.py   # browser test (needs Playwright, NumPy and Rasterio)
 ```
 
 To publish, turn on GitHub Pages for the `main` branch and the root folder.
@@ -26,15 +26,18 @@ To publish, turn on GitHub Pages for the `main` branch and the root folder.
 
 - `shared/`: terrain tiles, line of sight, coverage. A new tool can use the same code.
 - `fire-tower/`: one folder for each tool.
-- `vendor/`: Leaflet (BSD-2-Clause) and the Overpass font (OFL-1.1).
+- `tests/source-check.html`: a page that tests if a browser can read the data sources.
+- `vendor/`: Leaflet (BSD-2-Clause), the Overpass font (OFL-1.1) and geotiff.js (MIT).
 
 ## Fire tower placement: method
 
 1. Load Terrarium height tiles for the area. If one tile is missing, stop.
-2. Find high points that are spread across the land.
-3. Calculate the visible land from each point. Include Earth curvature and refraction (k = 0.13).
-4. Select sites with a greedy search and single exchanges, from more than one start point.
-5. Calculate an upper limit for the sites tested. No other choice from the same sites can exceed it.
+2. Find the land. A separate patch that does not reach 5 m, and is less than 5% of the land, is water. This removes false waves near cliffs.
+3. If the user selects it, load the tree height map and add it to the ground height.
+4. Find high points that are spread across the land.
+5. Calculate the visible land from each point. Include Earth curvature and refraction (k = 0.13).
+6. Select sites with a greedy search and single exchanges, from more than one start point.
+7. Calculate an upper limit for the sites tested. No other choice from the same sites can exceed it.
 
 ### Test results on practice terrain
 
@@ -46,13 +49,15 @@ These tests use invented terrain. Nobody has compared the results with real towe
 ### Assumptions and limits
 
 - The default values (30 m tower, 50 m smoke, 20 km view) are examples, not agency standards.
-- One tree height applies to all land. The default is 0 m, which is optimistic in a forest.
+- The tree height map is off by default. Without it, one tree height applies to all land, and the default of 0 m is optimistic in a forest.
+- The tree map shows average heights in each terrain cell. If the terrain heights already include the tops of trees, some trees count two times.
 - The app does not include haze, light, roads, land ownership, power, buildings or cost.
 - Only land inside the area counts. Land at or below sea level counts as water.
 
 ## Data
 
 - **Terrain:** [Terrain Tiles](https://registry.opendata.aws/terrain-tiles) (Mapzen, AWS Open Data). See the [required attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+- **Tree heights:** [Canopy Height Maps, version 2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) (Meta and World Resources Institute, CC BY 4.0). The original server does not permit direct browser access, so the app uses the [copy on Source Cooperative](https://source.coop/tge-labs/meta-chm-v2).
 - **Base map:** OpenStreetMap standard tiles, for normal interactive use only. If the site gets much traffic, use a different tile provider. See the [tile policy](https://operations.osmfoundation.org/policies/tiles/).
 
 ## Licence

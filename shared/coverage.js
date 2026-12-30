@@ -1,10 +1,29 @@
 // Choice of sites: maximum covering location problem.
 import { words } from './viewshed.js';
 
+// Land is above sea level. The terrain tiles contain small false waves in the sea near cliffs.
+// Thus, a separate patch is water if no part of it reaches 5 m and it is less than 5% of the land.
 export function landMask(grid, heights) {
-  const W = words(grid.w), bits = new Uint32Array(W * grid.h);
-  for (let r = 0; r < grid.h; r++) for (let c = 0; c < grid.w; c++)
-    if (heights[r * grid.w + c] > 0) bits[r * W + (c >> 5)] |= 1 << (c & 31);
+  const { w, h } = grid, W = words(w), bits = new Uint32Array(W * h), seen = new Uint8Array(w * h);
+  let land = 0;
+  for (const v of heights) if (v > 0) land++;
+  const patch = new Int32Array(land);
+  for (let start = 0; start < heights.length; start++) {
+    if (seen[start] || !(heights[start] > 0)) continue;
+    let n = 0, top = 0;
+    patch[n++] = start; seen[start] = 1;
+    for (let k = 0; k < n; k++) {
+      const i = patch[k], c = i % w;
+      if (heights[i] > top) top = heights[i];
+      const visit = j => { if (!seen[j] && heights[j] > 0) { seen[j] = 1; patch[n++] = j; } };
+      if (c > 0) visit(i - 1);
+      if (c < w - 1) visit(i + 1);
+      if (i >= w) visit(i - w);
+      if (i + w < heights.length) visit(i + w);
+    }
+    if (top < 5 && n < 0.05 * land) continue;
+    for (let k = 0; k < n; k++) { const c = patch[k] % w; bits[(patch[k] - c) / w * W + (c >> 5)] |= 1 << (c & 31); }
+  }
   return bits;
 }
 const popcount = v => {
@@ -77,7 +96,7 @@ function sitesFromBlocks(grid, heights, count) {
 
 // For each number of towers from 1 to max: add the best site, then exchange single sites
 // while this gives more coverage. It repeats this from `starts` random choices. `upper` is a limit that no choice from these sites can exceed.
-export function chooseSites(grid, sets, max, fixed, starts = 4) {
+export function chooseSites(grid, sets, max, fixed, starts = 4, onProgress = () => {}) {
   const size = words(grid.w) * grid.h, base = fixed || new Uint32Array(size), baseArea = area(grid, base);
   const results = [], bounds = [];
   let chosen = [];
@@ -101,17 +120,21 @@ export function chooseSites(grid, sets, max, fixed, starts = 4) {
   let seed = 12345;
   const random = n => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return Math.floor(seed / 2 ** 32 * n); };
   const count = Math.min(max, sets.length);
+  let work = 0;
+  const allWork = (starts + 1) * count * (count + 1) / 2;
   for (let p = 1; p <= count; p++) {
     const covered = union(size, [base, ...chosen.map(i => sets[i])]);
     const g = gains(covered);
     addBound(covered, g);
     let best = improve([...chosen, argmax(g, chosen)]);
+    onProgress((work += p) / allWork);
     // Other start points, because exchanges of one site can stop at a weaker result.
     for (let s = 0; p > 1 && s < starts; s++) {
       const pick = new Set();
       while (pick.size < p) pick.add(random(sets.length));
       const other = improve([...pick]);
       if (other.area > best.area * (1 + 1e-9)) best = other;
+      onProgress((work += p) / allWork);
     }
     chosen = best.set;
     // Put the sites in order of the coverage that each one adds.

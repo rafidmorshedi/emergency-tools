@@ -7,10 +7,11 @@ export const REFRACTION = 0.13; // usual surveying value; light bends a little t
 export const curveDrop = d => d * d * (1 - REFRACTION) / (2 * EARTH_RADIUS);
 
 // grid: { w, h, cell[] }, surface: heights with the sea at 0.
-// opt: { tower, target, range, trees } in metres.
+// tops: ground plus trees, which is the height that can block a view.
+// opt: { tower, target, range } in metres.
 // Rays go to each edge cell of a square around the tower. Each cell gets its answer
 // from the one ray that passes nearest to its centre.
-export function viewshed(grid, surface, col, row, opt) {
+export function viewshed(grid, surface, tops, col, row, opt) {
   const { w, h } = grid, W = words(w), bits = new Uint32Array(W * h);
   const cell = grid.cell[row], eye = surface[row * w + col] + opt.tower;
   const R = Math.max(1, Math.ceil(opt.range / cell)), k2 = curveDrop(1);
@@ -35,17 +36,17 @@ export function viewshed(grid, surface, col, row, opt) {
             bits[r * W + (c >> 5)] |= 1 << (c & 31);
           }
         }
-        // Ground height where the ray crosses this grid line, between two cells.
-        let ground = surface[at];
+        // Height of the ground and trees where the ray crosses this grid line, between two cells.
+        let top = tops[at];
         if (t > 0) {
           const other = j === lo ? lo + 1 : lo;
           const c2 = alongX ? c : col + other, r2 = alongX ? row + other : r;
           if (c2 >= 0 && r2 >= 0 && c2 < w && r2 < h) {
             const f = Math.abs(minor - j);
-            ground = surface[at] * (1 - f) + surface[r2 * w + c2] * f;
+            top = tops[at] * (1 - f) + tops[r2 * w + c2] * f;
           }
         }
-        const angle = (ground + opt.trees - k2 * d * d - eye) / d;
+        const angle = (top - k2 * d * d - eye) / d;
         if (angle > horizon) horizon = angle;
       }
     }
