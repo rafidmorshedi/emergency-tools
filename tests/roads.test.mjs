@@ -154,3 +154,15 @@ test('plan: a crew never drives through a road that is still blocked', () => {
     console.log(`${goal}: wait ${p.plan.wait.toFixed(2)} h, travel ${p.plan.travel.toFixed(2)} h, end ${p.hours.toFixed(1)} h; nearest road first: ${p.nearest.wait.toFixed(2)}, ${p.nearest.travel.toFixed(2)}; ${p.tries} plans`);
   }
 });
+
+test('data load: all pages, and an error if records are missing', async () => {
+  const { loadRoads } = await import('../shared/vicmap.js'), old = globalThis.fetch, all = Array.from({ length: 12001 }, (_, i) => ({ id: `tr_road.${i}`, properties: {} }));
+  const server = (drop = 0) => async url => {
+    const q = new URL(url).searchParams, i = Number(q.get('startIndex')), n = Math.min(5000, Number(q.get('count')));
+    return { ok: true, json: async () => ({ features: all.slice(i, i + n - (i ? drop : 0)), numberMatched: all.length }) };
+  };
+  try {
+    globalThis.fetch = server(); assert.equal((await loadRoads(B)).features.length, 12001);
+    globalThis.fetch = server(3); await assert.rejects(loadRoads(B), /not complete/);
+  } finally { globalThis.fetch = old; }
+});

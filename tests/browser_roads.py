@@ -16,7 +16,7 @@ def network():
     def road(a, b, name, cls=5, A=None, B=None):
         p, q = A or P[a], B or P[b]
         mid = [(p[0] + (q[0] - p[0]) * t + rnd.uniform(-.002, .002), p[1] + (q[1] - p[1]) * t + rnd.uniform(-.002, .002)) for t in (.33, .66)]
-        F.append({'type': 'Feature', 'geometry': {'type': 'LineString', 'coordinates': [p, *mid, q]}, 'properties': {'ufi': len(F), 'class_code': cls, 'feature_type_code': 'road', 'road_status': 'O', 'vehicular_access': '1', 'from_ufi': hash(a) % 10**9, 'to_ufi': hash(b) % 10**9, 'ezi_road_name_label': name}})
+        F.append({'type': 'Feature', 'id': f'tr_road.{len(F)}', 'geometry': {'type': 'LineString', 'coordinates': [p, *mid, q]}, 'properties': {'ufi': len(F), 'class_code': cls, 'feature_type_code': 'road', 'road_status': 'O', 'vehicular_access': '1', 'from_ufi': hash(a) % 10**9, 'to_ufi': hash(b) % 10**9, 'ezi_road_name_label': name}})
     for j in range(m):
         for i in range(n):
             if i < n - 1 and (j == 4 or rnd.random() < .6): road((i, j), (i + 1, j), f'East Road {j}', 3 if j == 4 else 5)
@@ -25,7 +25,7 @@ def network():
     A = []
     for (i, j), (x, y) in P.items():
         for _ in range(rnd.randint(2, 60 if (i, j) in ((6, 4), (11, 2)) else 14)):
-            A.append({'type': 'Feature', 'geometry': {'type': 'Point', 'coordinates': [x + rnd.uniform(-.004, .004), y + rnd.uniform(-.004, .004)]}, 'properties': {'locality_name': f'PLACE {i // 3}{j // 3}', 'is_primary': 'Y'}})
+            A.append({'type': 'Feature', 'id': f'address.{len(A)}', 'geometry': {'type': 'Point', 'coordinates': [x + rnd.uniform(-.004, .004), y + rnd.uniform(-.004, .004)]}, 'properties': {'locality_name': f'PLACE {i // 3}{j // 3}', 'is_primary': 'Y'}})
     return fc(F), fc(A), P
 ROADS, PLACES, P = network()
 RING = [[143.62, -38.86], [143.97, -38.86], [143.97, -38.6], [143.8, -38.58], [143.62, -38.62], [143.62, -38.86]]
@@ -43,8 +43,10 @@ def page_for(b, ok=True, **kw):
     def wfs(r):
         h = {'Access-Control-Allow-Origin': '*'}
         if not ok: return r.fulfill(status=503, headers=h)
-        q = urllib.parse.parse_qs(urllib.parse.urlparse(r.request.url).query)['typeNames'][0].split(':')[1]
-        r.fulfill(json={'tr_road': ROADS, 'address': PLACES, 'fire_history': FIRE}[q], headers=h)
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(r.request.url).query); f = {'tr_road': ROADS, 'address': PLACES, 'fire_history': FIRE}[q['typeNames'][0].split(':')[1]]['features']
+        # The real server also has a maximum number of records, and it gives no error.
+        i, n = int(q.get('startIndex', ['0'])[0]), min(80, int(q.get('count', ['80'])[0]))
+        r.fulfill(json={**fc(f[i:i + n]), 'numberMatched': len(f), 'numberReturned': len(f[i:i + n])}, headers=h)
     ctx.route('**/opendata.maps.vic.gov.au/**', wfs)
     pg = ctx.new_page(); pg.errors = []; pg.on('pageerror', lambda e: pg.errors.append(str(e)))
     return pg

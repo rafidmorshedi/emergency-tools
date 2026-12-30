@@ -53,10 +53,10 @@ async function load() {
   const id = ++run, area = { ...bounds }, tracks = $('tracks').checked;
   reset(); busy('Step 1 of 3: Load the roads', true); progress('', 'From the Victorian Government server', 0.1);
   try {
-    const r = await loadRoads(area); if (id !== run) return;
-    progress('Step 2 of 3: Load the addresses', many(r.features.length, 'road section') + ' loaded', 0.5);
-    const p = await loadAddresses(area); if (id !== run) return;
-    progress('Step 3 of 3: Make the road network', many(p.features.length, 'address', 'addresses') + ' loaded', 0.8);
+    const r = await loadRoads(area, (n, all) => { if (id === run) progress('', `${num(n)} of ${num(all)} road sections`, 0.05 + 0.4 * n / all); }); if (id !== run) return;
+    progress('Step 2 of 3: Load the addresses', '', 0.5);
+    const p = await loadAddresses(area, (n, all) => { if (id === run) progress('', `${num(n)} of ${num(all)} addresses`, 0.5 + 0.35 * n / all); }); if (id !== run) return;
+    progress('Step 3 of 3: Make the road network', '', 0.88);
     docs = { roads: r, places: p, bounds: area, tracks };
     startWorker(); build(); fires(area, id);
   } catch (e) { if (id === run) fail(e.message); }
