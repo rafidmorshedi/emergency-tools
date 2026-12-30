@@ -2,7 +2,7 @@
 
 Small static web apps for emergency planning, training and study. They have no server and no build step.
 
-This repository is only for the static apps. The larger emergency management platform will have its own repository. Do not import code from one into the other. If they must exchange data, use exported files such as GeoJSON.
+This repository is only for the static apps. The larger platform, Emergency Mapper, has its own repository. Do not import code from one into the other. If they must exchange data, use exported files such as GeoJSON.
 
 > **Not for operational use.** These tools do not give warnings, dispatch resources or approve sites. In an emergency, use the information from your emergency service.
 
