@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">
+<title>Worldwide data check</title></head>
+<body><h1>Worldwide data check</h1><pre id="out" style="white-space:pre-wrap"></pre>
+<script type="module">
+import * as O from '../shared/overture.js';
+const out = document.getElementById('out'), log = t => { out.textContent += t + '\n'; };
+const [w, s, e, n] = (new URLSearchParams(location.search).get('b') || '143.3,-38.87,143.98,-38.45').split(',').map(Number), b = { west: w, south: s, east: e, north: n };
+const show = v => JSON.stringify(v, (k, x) => typeof x === 'bigint' ? Number(x) : x instanceof Uint8Array ? `${x.length} bytes` : x);
+const count = (list, f) => { const m = {}; for (const x of list) { const k = f(x); m[k] = (m[k] || 0) + 1; } return show(Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 40)); };
+async function step(name, f) { const t = performance.now(), a = { ...O.stats }; log(`== ${name}`); try { await f(); } catch (x) { log(`FAILED: ${x.stack}`); } log(`${Math.round(performance.now() - t)} ms, ${((O.stats.bytes - a.bytes) / 1e6).toFixed(1)} MB, ${O.stats.requests - a.requests} requests`); }
+await step('release', async () => log(await O.release()));
+await step('roads', async () => {
+  const r = await O.read('transportation', 'segment', b, ['id', 'names', 'subtype', 'class', 'subclass', 'connectors', 'road_flags', 'access_restrictions', 'geometry'], 1e6, 'roads', (i, all, t) => { document.title = `${i}/${all} ${t}`; });
+  log(`${r.length} records`); log(count(r, x => `${x.subtype}/${x.class}/${x.subclass || ''}`));
+  log(count(r, x => show(x.access_restrictions))); log(count(r, x => show(x.road_flags)));
+  for (const x of r.filter(x => x.class === 'primary').slice(0, 2)) log(show({ ...x, geometry: O.wkb(x.geometry).coordinates.length }));
+});
+await step('addresses', async () => { const r = await O.read('addresses', 'address', b, ['address_levels', 'postal_city'], 1e6, 'addresses'); log(`${r.length} records`); log(show(r.slice(0, 2))); });
+await step('buildings', async () => { const r = await O.read('buildings', 'building', b, [], 1e6, 'buildings'); log(`${r.length} records`); log(show(r.slice(0, 1))); });
+await step('places', async () => { const r = await O.read('divisions', 'division', b, ['names', 'subtype', 'class', 'geometry'], 1e6, 'places'); log(`${r.length} records`); log(count(r, x => `${x.subtype}/${x.class}`)); log(r.slice(0, 40).map(x => x.names?.primary).join(', ')); });
+log('DONE');
+</script></body></html>
