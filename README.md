@@ -11,23 +11,26 @@ This repository is only for the static apps. The larger platform, Emergency Mapp
 | Tool | Folder | Status |
 |---|---|---|
 | Fire tower placement (module M05) | `fire-tower/` | Version 0.1 |
+| Road isolation and recovery (modules M10 and M15) | `road-isolation/` | Version 0.1 |
 
 ## Run
 
 ```
 npm start          # then open http://localhost:8000
 npm test           # calculation tests (Node 22)
-python3 tests/browser.py   # browser test (needs Playwright, NumPy and Rasterio)
+python3 tests/browser.py        # fire tower page (needs Playwright, NumPy and Rasterio)
+python3 tests/browser_roads.py  # road page (needs Playwright and pyshp)
 ```
 
 To publish, turn on GitHub Pages for the `main` branch and the root folder.
 
 ## Structure
 
-- `shared/`: terrain tiles, line of sight, coverage. A new tool can use the same code.
+- `shared/`: terrain tiles, line of sight, coverage, road network, affected areas, Vicmap data. A new tool can use the same code.
 - `fire-tower/`: one folder for each tool.
 - `tests/source-check.html`: a page that tests if a browser can read the data sources.
-- `vendor/`: Leaflet (BSD-2-Clause), the Overpass font (OFL-1.1) and geotiff.js (MIT).
+- `tests/url-check.html`: a page that tests browser access to an address.
+- `vendor/`: Leaflet (BSD-2-Clause), the Overpass font (OFL-1.1), geotiff.js (MIT) and shpjs (MIT).
 
 ## Fire tower placement: method
 
@@ -54,10 +57,38 @@ These tests use invented terrain. Nobody has compared the results with real towe
 - The app does not include haze, light, roads, land ownership, power, buildings or cost.
 - Only land inside the area counts. Land at or below sea level counts as water.
 
+## Road isolation and recovery: method
+
+1. Load the roads and addresses of the area. Remove trails, roads that the data marks as closed, and (as the default) 4WD tracks.
+2. Connect each address to the nearest road, to a maximum of 1 km.
+3. Find the road sections in each affected area, on each crossing line and near each damage point (50 m).
+4. An address is isolated if no open road connects it to a road that crosses the edge of the area.
+5. For the crew plan, first find the path that reconnects the most addresses for each hour of work. Repeat until all are connected.
+6. Give the jobs to the crews. A crew uses only roads that are open at that time. Then change the order many times and keep the best plan.
+
+The problem is a crew scheduling and routing problem. The exact answer is not practical for a real area.
+
+### Test results
+
+- In 11 small invented networks with two crews, the plan was within 1% of the exact best plan. The tests calculate the exact plan with a separate method.
+- The blocked sections agree with a simple point test on 60 random roads and a boundary with 300 corners.
+- A test makes sure that no crew drives on a road that is still blocked.
+
+### Assumptions and limits
+
+- The app counts addresses, not people.
+- It assumes that all roads that cross the edge of the area connect to the outside.
+- It assumes that a road in an affected area is blocked. The user can mark it as open.
+- Crew speeds are examples: assess 10 km/h, clear 2 km/h, 2 h for each blocked point. Driving speeds depend only on the road class.
+- It ignores one-way streets, load limits, breaks, night work and the return to the base.
+- The plan search has a time limit, so a slow device can give a slightly different plan.
+
 ## Data
 
 - **Terrain:** [Terrain Tiles](https://registry.opendata.aws/terrain-tiles) (Mapzen, AWS Open Data). See the [required attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 - **Tree heights:** [Canopy Height Maps, version 2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) (Meta and World Resources Institute, CC BY 4.0). The original server does not permit direct browser access, so the app uses the [copy on Source Cooperative](https://source.coop/tge-labs/meta-chm-v2).
+- **Roads, addresses and fire history:** Vicmap Transport, Vicmap Address and Fire History, © State of Victoria, CC BY 4.0. The browser reads them from the government web feature service. They cover Victoria only.
+- **OpenStreetMap roads:** not used. The public Overpass servers are overloaded, and their policy does not permit this type of use.
 - **Base map:** OpenStreetMap standard tiles, for normal interactive use only. If the site gets much traffic, use a different tile provider. See the [tile policy](https://operations.osmfoundation.org/policies/tiles/).
 
 ## Licence

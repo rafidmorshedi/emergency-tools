@@ -1,32 +1,3 @@
-#map { height: 54vh; height: 54svh; background: var(--line); z-index: 0; }
-#panel { padding: 1.1rem 1.1rem 0; display: grid; gap: 1.4rem; background: var(--sheet); }
-#panel > * { min-width: 0; }
-h1 { font-size: 1.5rem; font-weight: 800; line-height: 1.15; }
-h2 { font-size: 1.2rem; font-weight: 700; line-height: 1.25; }
-#headline { font-size: 1.75rem; font-weight: 800; line-height: 1.12; text-wrap: balance; }
-.note, #sub { color: var(--soft); font-size: .92rem; }
-#sub { margin-top: .4rem; }
-.flag, #error { background: var(--warn-bg); color: var(--warn); padding: .7rem .85rem; border-radius: 4px; }
-#error p { margin-bottom: .6rem; }
-/* The Calculate button and the progress bar use the same place, which is always visible. */
-#action { position: sticky; bottom: 0; z-index: 5; margin: 0 -1.1rem; padding: .7rem 1.1rem calc(.7rem + env(safe-area-inset-bottom)); background: var(--sheet); border-top: 2px solid var(--ink); }
-#status { display: grid; grid-template-columns: 1fr auto; gap: .35rem .8rem; align-items: center; }
-#status strong { display: block; font-weight: 700; }
-#statusDetail { font-size: .92rem; font-variant-numeric: tabular-nums; }
-#status progress { grid-column: 1 / -1; appearance: none; width: 100%; height: .9rem; border: 0; border-radius: 3px; background: var(--line); overflow: hidden; }
-#status progress::-webkit-progress-bar { background: var(--line); }
-#status progress::-webkit-progress-value { background: var(--act); transition: width .15s linear; }
-#status progress::-moz-progress-bar { background: var(--act); }
-#clock { grid-column: 1 / -1; font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) { #status progress::-webkit-progress-value { transition: none; } }
-.check { justify-content: flex-start; min-height: 44px; font-weight: 600; }
-form .check input { width: 1.5rem; min-height: 1.5rem; accent-color: var(--act); flex: none; }
-.plain { background: transparent; border: 1.5px solid var(--act); color: var(--act); border-radius: 4px; min-height: 44px; padding: .5rem .85rem; font-weight: 600; }
-.plain[aria-pressed=true] { background: var(--act); color: var(--on-act); }
-#go { width: 100%; min-height: 52px; border: 0; border-radius: 4px; background: var(--act); color: var(--on-act); font-weight: 700; font-size: 1.1rem; }
-#go:disabled { opacity: .55; cursor: default; }
-.row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
-
 /* The chart is also the control: tap a column to select the number of towers. */
 #chart { border: 0; margin: 1.2rem 0 1rem; min-width: 0; }
 #chart legend { font-size: .92rem; color: var(--soft); padding: 0; margin-bottom: .5rem; }
@@ -51,32 +22,8 @@ form .check input { width: 1.5rem; min-height: 1.5rem; accent-color: var(--act);
 #towers .where small { display: block; color: var(--soft); font-size: .85rem; }
 #towers .plus { font-weight: 700; font-variant-numeric: tabular-nums; }
 
-form { display: grid; gap: .55rem; border-top: 2px solid var(--ink); padding-top: 1.2rem; }
-form label { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-form label span { white-space: nowrap; }
-form input, form select { min-height: 44px; border: 1.5px solid var(--line); border-radius: 4px; background: var(--paper); padding: .3rem .5rem; font-size: 1rem; }
-form input { width: 5rem; text-align: right; } form input:invalid { border-color: var(--warn); }
-.area { display: grid; gap: .6rem; margin: .6rem 0; }
-#fixed { list-style: none; }
-#fixed li { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
-#fixed button { min-height: 44px; background: none; border: 0; color: var(--act); font-weight: 600; text-decoration: underline; }
-summary { font-weight: 700; padding: .4rem 0; cursor: pointer; }
-details p { margin-top: .6rem; font-size: .95rem; max-width: 65ch; }
-
 /* Marker: the sighting ring of a fire finder. */
 .ring { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; font: 800 15px/1 Overpass, sans-serif; color: #12332c; padding-top: 2px;
   background: radial-gradient(#fff 0 55%, transparent 56%), repeating-conic-gradient(from -4deg, #12332c 0 8deg, #fff 8deg 30deg); box-shadow: 0 0 0 2px #12332c, 0 1px 5px #0008; }
 .ring.fixed { border-radius: 5px; background: #12332c; color: #fff; }
 #towers .ring { width: 32px; height: 32px; margin-left: 2px; }
-.leaflet-container { font: inherit; } .leaflet-control-attribution { font-size: 11px; }
-.placing { cursor: crosshair; }
-
-@media (min-width: 800px) {
-  body { display: grid; grid-template-columns: 25rem 1fr; height: 100vh; }
-  #map { grid-column: 2; grid-row: 1; height: 100vh; }
-  #panel { grid-column: 1; grid-row: 1; overflow-y: auto; align-content: start; padding: 1.5rem 1.5rem 0; }
-  #action { margin: 0 -1.5rem; padding: .9rem 1.5rem; }
-}
-#error button { margin: 0 .5rem .5rem 0; }
-/* A grey base map makes the coverage colours clear. The forest on the map is green. */
-.leaflet-tile-pane { filter: grayscale(1) contrast(.92) brightness(1.04); }
