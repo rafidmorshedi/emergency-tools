@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">
+<title>Data source check</title></head>
+<body><h1>Data source check</h1>
+<p>This page tests if a browser can read the data sources of the apps.</p>
+<pre id="out" style="white-space:pre-wrap"></pre>
+<script type="module">
+import '../vendor/geotiff/geotiff.js';
+import * as T from '../shared/terrain.js';
+const out = document.getElementById('out'), log = (...a) => { out.textContent += a.join(' ') + '\n'; };
+const step = async (name, f) => { const t = performance.now(); log(`== ${name}`); try { await f(); log(`ok, ${Math.round(performance.now() - t)} ms`); } catch (e) { log(`FAILED: ${e.name} ${e.message}`); } };
+const quadkey = (x, y, z) => { let q = ''; for (let i = z; i > 0; i--) q += ((x >> (i - 1)) & 1) + 2 * ((y >> (i - 1)) & 1); return q; };
+await step('Terrain near the Otways coast', async () => {
+  const g = T.makeGrid({ west: 143.3, east: 143.98, north: -38.45, south: -38.87 }, 11), h = await T.loadHeights(g);
+  const c = T.latLonToCell(g, -38.84, 143.45).c;
+  log('column at 143.45 E, from north to south, one value for each cell:');
+  const r0 = T.latLonToCell(g, -38.755, 143.45).r;
+  log(Array.from({ length: 150 }, (_, i) => h[(r0 + i) * g.w + c]?.toFixed(2)).join(' '));
+  const bins = [0, 0.001, 0.25, 0.5, 1, 2, 3, 5, 10], n = bins.map(() => 0);
+  for (const v of h) for (let i = bins.length - 1; i >= 0; i--) if (v >= bins[i]) { n[i]++; break; }
+  log('cells by lowest height: ' + bins.map((b, i) => `${b}: ${n[i]}`).join(', ') + `, total ${h.length}`);
+});
+const x = Math.floor((143.55 + 180) / 360 * 1024), y = Math.floor(T.latToY(-38.65, 10) / 256), q = quadkey(x, y, 10);
+for (const url of [
+  `https://s3.amazonaws.com/dataforgood-fb-data/forests/v2/global/dinov3_global_chm_v2_ml3/chm/${q}.tif`,
+  `https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/${q}.tif`,
+  `https://data.source.coop/tge-labs/meta-chm-v2/chm/${q}.tif`
+]) await step(url, async () => {
+  const tif = await GeoTIFF.fromUrl(url), n = await tif.getImageCount();
+  for (let i = 0; i < n; i++) {
+    const im = await tif.getImage(i);
+    log(`image ${i}: ${im.getWidth()} x ${im.getHeight()}, tile ${im.getTileWidth()}, bands ${im.getSamplesPerPixel()}, bits ${im.getBitsPerSample()}, compression ${im.fileDirectory.getValue ? im.fileDirectory.getValue('Compression') : im.fileDirectory.Compression}` + (i ? '' : `, bbox ${im.getBoundingBox().map(v => v.toFixed(2))}, nodata ${im.getGDALNoData()}`));
+  }
+  for (const size of [1024, 512]) {
+    let im; for (let i = 0; i < n; i++) { const t = await tif.getImage(i); if (t.getWidth() === size) im = t; }
+    if (!im) { log(`no ${size} image`); continue; }
+    const [d] = await im.readRasters(), s = Array.from(d).sort((a, b) => a - b);
+    log(`${size}: mean ${(s.reduce((a, b) => a + b, 0) / s.length).toFixed(2)}, ` + [0, .1, .25, .5, .75, .9, .99, 1].map(p => `p${p * 100}=${s[Math.min(s.length - 1, Math.floor(p * s.length))]}`).join(' '));
+  }
+});
+log('DONE');
+</script></body></html>
