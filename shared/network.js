@@ -4,9 +4,9 @@ export function metres(lon1, lat1, lon2, lat2) {
   const x = (lon2 - lon1) * RAD * Math.cos((lat1 + lat2) / 2 * RAD), y = (lat2 - lat1) * RAD;
   return Math.sqrt(x * x + y * y) * R;
 }
-// Example travel speeds in km/h for each Vicmap road class (0 freeway ... 7 four-wheel-drive track).
+// Example travel speeds in km/h for each road class (0 freeway ... 7 four-wheel-drive track).
 export const SPEED = [100, 90, 80, 70, 60, 50, 30, 15];
-export const CLASS_NAMES = ['Freeway', 'Highway', 'Arterial', 'Sub-arterial', 'Collector', 'Local', '2WD track or access', '4WD track'];
+export const CLASS_NAMES = ['Freeway', 'Highway', 'Arterial', 'Sub-arterial', 'Collector', 'Local', 'Minor road or access', '4WD track'];
 const EXIT_CLASS = 5; // a local road or better that crosses the edge of the area connects to the outside
 
 export function buildNetwork(doc, bounds, { tracks = false } = {}) {
@@ -18,25 +18,33 @@ export function buildNetwork(doc, bounds, { tracks = false } = {}) {
     if (n === undefined) { n = nodes.length; index.set(key, n); nodes.push({ lon, lat, edges: [] }); }
     return n;
   };
-  let left = 0;
-  for (const f of doc.features) {
-    const p = f.properties, cls = p.class_code, type = p.feature_type_code || '';
-    const drive = cls >= 0 && cls <= 7 && cls !== null && p.vehicular_access !== 4 && String(p.vehicular_access) !== '4' && !/trail|foot|ferry/.test(type) && p.road_status !== 'C';
-    if (!drive || !f.geometry || (!tracks && (cls === 7 || String(p.vehicular_access) === '3'))) { left++; continue; }
-    const lines = f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [f.geometry.coordinates];
-    lines.forEach((line, k) => {
-      if (line.length < 2) return;
-      const cum = [0];
-      for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + metres(...line[i - 1], ...line[i]));
-      const s = line[0], e = line[line.length - 1], one = lines.length === 1;
-      const a = node(one ? p.from_ufi : null, s[0], s[1]), b = node(one ? p.to_ufi : null, e[0], e[1]);
-      const id = edges.length;
-      edges.push({ id, a, b, line, cum, len: cum[cum.length - 1], cls, name: p.ezi_road_name_label || 'Unnamed', ufi: lines.length > 1 ? `${p.ufi}-${k}` : p.ufi });
-      nodes[a].edges.push(id); if (b !== a) nodes[b].edges.push(id);
-      if (cls <= EXIT_CLASS) { if (!inside(s[0], s[1])) exits.add(a); if (!inside(e[0], e[1])) exits.add(b); }
-    });
+  const { roads, left } = doc.roads ? { roads: doc.roads.filter(r => tracks || !r.track), left: 0 } : vicmapRoads(doc, tracks);
+  for (const { ufi, a: from, b: to, line, cls, name } of roads) {
+    const cum = [0];
+    for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + metres(...line[i - 1], ...line[i]));
+    const s = line[0], e = line[line.length - 1], a = node(from, s[0], s[1]), b = node(to, e[0], e[1]), id = edges.length;
+    edges.push({ id, a, b, line, cum, len: cum[cum.length - 1], cls, name, ufi });
+    nodes[a].edges.push(id); if (b !== a) nodes[b].edges.push(id);
+    if (cls <= EXIT_CLASS) { if (!inside(s[0], s[1])) exits.add(a); if (!inside(e[0], e[1])) exits.add(b); }
+  }
+  // The outermost small street of a road file is not always a road to the outside. Use the larger roads if there are any.
+  if (doc.fromFile) {
+    const main = [...exits].filter(n => nodes[n].edges.some(id => edges[id].cls < EXIT_CLASS));
+    if (main.length) return { nodes, edges, exits: new Set(main), left };
   }
   return { nodes, edges, exits, left };
+}
+// Vicmap road records in the general form: { ufi, a, b: junctions, line, cls, name }.
+function vicmapRoads(doc, tracks) {
+  const roads = []; let left = 0;
+  for (const f of doc.features) {
+    const p = f.properties, cls = p.class_code, type = p.feature_type_code || '';
+    const drive = cls >= 0 && cls <= 7 && cls !== null && String(p.vehicular_access) !== '4' && !/trail|foot|ferry/.test(type) && p.road_status !== 'C';
+    if (!drive || !f.geometry || (!tracks && (cls === 7 || String(p.vehicular_access) === '3'))) { left++; continue; }
+    const lines = f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : [f.geometry.coordinates], one = lines.length === 1;
+    lines.forEach((line, k) => { if (line.length > 1) roads.push({ ufi: one ? p.ufi : `${p.ufi}-${k}`, a: one ? p.from_ufi : null, b: one ? p.to_ufi : null, line, cls, name: p.ezi_road_name_label || 'Unnamed' }); });
+  }
+  return { roads, left };
 }
 export const hours = e => e.len / 1000 / SPEED[e.cls];
 
@@ -88,6 +96,10 @@ export function edgeFinder(net) {
 export function attachAddresses(net, doc, find = edgeFinder(net)) {
   const list = [];
   let far = 0;
+  if (doc.points) {
+    for (const [lon, lat, place] of doc.points) { const hit = find(lon, lat, 1000); if (hit) list.push({ lon, lat, place, edge: hit.edge, f: hit.f }); else far++; }
+    return { list, far };
+  }
   for (const f of doc.features) {
     if (f.properties.is_primary === 'N' || !f.geometry) continue;
     const c = f.geometry.type === 'MultiPoint' ? f.geometry.coordinates[0] : f.geometry.coordinates, hit = find(c[0], c[1], 1000);

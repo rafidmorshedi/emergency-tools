@@ -11,7 +11,7 @@ This repository is only for the static apps. The larger platform, Emergency Mapp
 | Tool | Folder | Status |
 |---|---|---|
 | Fire tower placement (module M05) | `fire-tower/` | Version 0.1 |
-| Road isolation and recovery (modules M10 and M15) | `road-isolation/` | Version 0.1 |
+| Road isolation and recovery (modules M10 and M15) | `road-isolation/` | Version 0.2 |
 
 ## Run
 
@@ -19,14 +19,14 @@ This repository is only for the static apps. The larger platform, Emergency Mapp
 npm start          # then open http://localhost:8000
 npm test           # calculation tests (Node 22)
 python3 tests/browser.py        # fire tower page (needs Playwright, NumPy and Rasterio)
-python3 tests/browser_roads.py  # road page (needs Playwright and pyshp)
+python3 tests/browser_roads.py  # road page (needs Playwright, pyshp and pyarrow)
 ```
 
 To publish, turn on GitHub Pages for the `main` branch and the root folder.
 
 ## Structure
 
-- `shared/`: terrain tiles, line of sight, coverage, road network, affected areas, Vicmap data. A new tool can use the same code.
+- `shared/`: terrain tiles, line of sight, coverage, road network, affected areas, Vicmap data, worldwide data (Overture Maps), road files. A new tool can use the same code.
 - `fire-tower/`: one folder for each tool.
 - `tests/source-check.html`: a page that tests if a browser can read the data sources.
 - `tests/url-check.html`: a page that tests browser access to an address.
@@ -64,7 +64,7 @@ These tests use invented terrain. Nobody has compared the results with real towe
 3. Find the road sections in each affected area, on each crossing line and near each damage point (50 m).
 4. An address is isolated if no open road connects it to a road that crosses the edge of the area. A crossing in the affected area does not count.
 5. For the crew plan, first find the path that reconnects the most addresses for each hour of work. Repeat until all are connected.
-6. Give the jobs to the crews. A crew uses only roads that are open at that time. Then change the order many times and keep the best plan.
+6. Put small streets that are near each other into one job (the app tests groups of 0 to 4 hours of work). Give the jobs to the crews. A crew uses only roads that are open at that time. Then change the order many times and keep the best plan.
 
 The problem is a crew scheduling and routing problem. The exact answer is not practical for a real area.
 
@@ -89,7 +89,10 @@ The problem is a crew scheduling and routing problem. The exact answer is not pr
 - **Terrain:** [Terrain Tiles](https://registry.opendata.aws/terrain-tiles) (Mapzen, AWS Open Data). See the [required attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 - **Tree heights:** [Canopy Height Maps, version 2](https://registry.opendata.aws/dataforgood-fb-forestsv2/) (Meta and World Resources Institute, CC BY 4.0). The original server does not permit direct browser access, so the app uses the [copy on Source Cooperative](https://source.coop/tge-labs/meta-chm-v2).
 - **Roads, addresses and fire history:** Vicmap Transport, Vicmap Address and Fire History, © State of Victoria, CC BY 4.0. The browser reads them from the government web feature service. They cover Victoria only.
-- **OpenStreetMap roads:** not used. The public Overpass servers are overloaded, and their policy does not permit this type of use.
+- **Worldwide roads, buildings, addresses and place names:** [Overture Maps](https://overturemaps.org), newest release. The roads are © OpenStreetMap contributors, Open Database License. The browser finds the correct files in the Overture catalogue and reads only the parts that cover the area. If the addresses are less than 25% of the buildings, the app counts buildings.
+- **Place search:** GeoNames, CC BY 4.0, stored in `vendor/geonames`. The search does not send text to a server.
+- **Links:** `road-isolation/?area=west,south,east,north&data=world` opens an area.
+- **OpenStreetMap query servers (Overpass):** not used. The public Overpass servers are overloaded, and their policy does not permit this type of use.
 - **Base map:** OpenStreetMap standard tiles, for normal interactive use only. If the site gets much traffic, use a different tile provider. See the [tile policy](https://operations.osmfoundation.org/policies/tiles/).
 
 ## Licence

@@ -41,3 +41,9 @@ form label select { min-width: 0; }
 /* After the load, the results come first and the area controls move to the end. */
 .loaded #stepArea { order: 1; border-top: 2px solid var(--ink); padding-top: 1.2rem; } .loaded details { order: 2; } .loaded #action { order: 3; }
 .field, .field select { min-width: 0; width: 100%; }
+
+#find { border-top: 0; padding: 0; gap: .3rem; } #find label { font-weight: 600; }
+#find div { display: flex; gap: .6rem; } #find input { flex: 1; width: auto; min-width: 0; text-align: left; }
+#found { margin: 0; } #found li { padding: .1rem 0; justify-content: flex-start; } #found button { text-align: left; }
+#stepArea .field { margin-top: 0; } #fileBox { display: grid; gap: .5rem; } #fileBox[hidden] { display: none; }
+#gaps { margin-top: .8rem; }

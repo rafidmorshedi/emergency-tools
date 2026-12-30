@@ -10,7 +10,7 @@ onmessage = ({ data }) => {
 const HANDLERS = {
   build({ roads, places, bounds, tracks }) {
     net = buildNetwork(roads, bounds, { tracks });
-    if (!net.edges.length) throw new Error('This area contains no roads in the data. The road data covers Victoria, Australia only.');
+    if (!net.edges.length) throw new Error('This area contains no roads in the data.');
     if (!net.exits.size) throw new Error('No road crosses the edge of this area, so the app cannot find a connection to the outside. Select a different area.');
     find = edgeFinder(net);
     const a = attachAddresses(net, places, find);
@@ -21,7 +21,7 @@ const HANDLERS = {
     const top = [...byPlace].sort((x, y) => y[1].length - x[1].length)[0]?.[1], mid = k => [...top].map(p => p[k]).sort((x, y) => x - y)[top.length >> 1];
     postMessage({
       type: 'built', lines: net.edges.map(e => e.line.map(c => [c[1], c[0]])), state: r.state, total: r.total, never: r.never, far: a.far,
-      km: net.edges.reduce((s, e) => s + e.len, 0) / 1000, exits: [...net.exits].map(n => [net.nodes[n].lat, net.nodes[n].lon]),
+      km: net.edges.reduce((s, e) => s + e.len, 0) / 1000, joined: net.edges.reduce((s, e) => s + (r.state[e.id] === 3 ? 0 : e.len), 0) / net.edges.reduce((s, e) => s + e.len, 0), exits: [...net.exits].map(n => [net.nodes[n].lat, net.nodes[n].lon]),
       base: top ? { lat: mid('lat'), lon: mid('lon') } : null, dots: addresses.map(p => [p.lat, p.lon])
     });
   },
@@ -54,7 +54,7 @@ const HANDLERS = {
     let moved = 0;
     const bases = settings.bases.map(b => {
       let far = Infinity, best = -1;
-      net.nodes.forEach((n, i) => { if (!ok(i)) return; const d = Math.hypot((n.lon - b.lon) * 0.78, n.lat - b.lat); if (d < far) { far = d; best = i; } });
+      net.nodes.forEach((n, i) => { if (!ok(i)) return; const d = Math.hypot((n.lon - b.lon) * Math.cos(b.lat * Math.PI / 180), n.lat - b.lat); if (d < far) { far = d; best = i; } });
       if (best < 0) throw new Error('No open road connects to the outside, so the crews cannot start.');
       if (far > 0.01) moved++;
       return best;
@@ -68,7 +68,7 @@ const HANDLERS = {
       crews: r.crews.map(c => ({
         travel: c.travel, work: c.work, jobs: c.jobs.map(x => {
           const j = r.jobs[x.job], e = net.edges[j.edge], mid = pointAt(e, 0.5);
-          return { edge: j.edge, name: e.name, cls: CLASS_NAMES[e.cls], km: j.km, points: j.points, needed: j.needed, leave: x.leave, start: x.start, finish: x.finish, driveKm: x.km, path: x.path.map(line), lat: mid[1], lon: mid[0] };
+          return { edge: j.edge, group: x.group, name: e.name, cls: CLASS_NAMES[e.cls], km: j.km, points: j.points, needed: j.needed, leave: x.leave, start: x.start, finish: x.finish, driveKm: x.km, path: x.path.map(line), lat: mid[1], lon: mid[0] };
         })
       }))
     });

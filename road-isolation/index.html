@@ -20,9 +20,20 @@
   <div id="error" role="alert" hidden><p id="errorText"></p></div>
 
   <section id="stepArea">
-    <p id="start">The dashed line on the map shows the area. Load the roads to start. The data covers Victoria, Australia.</p>
+    <p id="start">The dashed line on the map shows the area. Find a place, or keep this area. Then load the roads.</p>
+    <form id="find" role="search">
+      <label for="place">Find a place</label>
+      <div><input id="place" type="search" autocomplete="off" enterkeyhint="search" placeholder="Town, or latitude, longitude"><button type="submit" class="plain">Find</button></div>
+      <ul id="found" class="items"></ul>
+    </form>
+    <label class="field">Road data <select id="source"><option value="world">Worldwide (OpenStreetMap)</option><option value="vic">Victoria, Australia (Vicmap)</option><option value="file">Your road file</option></select></label>
+    <div id="fileBox" hidden>
+      <button id="importRoads" type="button" class="plain">Select a road file</button>
+      <p id="roadFileText" class="note">Use a file with the road lines from any road agency: GeoJSON or a zipped shapefile, with positions in longitude and latitude. The roads must join at their junctions. The file stays on your device.</p>
+      <input id="roadFile" type="file" accept=".geojson,.json,.zip,.kml,.kmz" hidden>
+    </div>
     <p id="areaText" class="note"></p>
-    <label class="check"><input id="tracks" type="checkbox"> <span>Include 4WD tracks</span></label>
+    <label class="check"><input id="tracks" type="checkbox"> <span>Include tracks (4WD)</span></label>
     <button id="useView" type="button" class="plain">Use the current map view as the area</button>
     <button id="reload" type="button" class="plain" hidden>Load the roads again</button>
   </section>
@@ -30,6 +41,7 @@
   <section id="results" hidden aria-labelledby="headline">
     <h2 id="headline" aria-live="polite"></h2>
     <p id="sub"></p>
+    <p id="gaps" class="flag" hidden></p>
     <ul id="legend">
       <li><i class="open"></i>Connected</li><li><i class="blocked"></i>Blocked</li>
       <li><i class="isolated"></i>Isolated</li><li id="clearedKey" hidden><i class="cleared"></i>Cleared</li>
@@ -41,7 +53,7 @@
   <section id="blocks" hidden>
     <h2>Block roads</h2>
     <p class="note">Tap a road on the map to block it or to open it.</p>
-    <label class="field">Past fire <select id="fires"><option value="">Load the list of fires first</option></select></label>
+    <label class="field" id="fireBox">Past fire <select id="fires"><option value="">Load the list of fires first</option></select></label>
     <div class="row">
       <button id="import" type="button" class="plain">Import an area</button>
       <button id="draw" type="button" class="plain" aria-pressed="false">Draw an area</button>
@@ -56,12 +68,12 @@
   <form id="settings" hidden>
     <h2>Recovery crews</h2>
     <p class="note">Each crew assesses a road and then clears it. The speeds are examples. Use the values of your crews.</p>
-    <label>Number of crews <span><input id="crews" type="number" min="1" max="20" step="1" required></span></label>
+    <label>Number of crews <span><input id="crews" type="number" min="1" max="50" step="1" required></span></label>
     <label>Assess a road <span><input id="assess" type="number" min="0.5" max="60" step="0.5" required> km/h</span></label>
     <label>Clear a road <span><input id="clearRate" type="number" min="0.05" max="30" step="0.05" required> km/h</span></label>
     <label>Clear one blocked point <span><input id="point" type="number" min="0" max="100" step="0.25" required> h</span></label>
     <label>Work time each day <span><input id="day" type="number" min="1" max="24" step="1" required> h</span></label>
-    <label>Priority <select id="goal"><option value="people">Reconnect addresses first</option><option value="balance">Balance</option><option value="travel">Least travel</option></select></label>
+    <label>Priority <select id="goal"><option value="people" id="goalPeople">Reconnect addresses first</option><option value="balance">Balance</option><option value="travel">Least travel</option></select></label>
     <label>Roads to clear <select id="scope"><option value="needed">Only to reconnect</option><option value="all">All blocked roads</option></select></label>
     <div class="area">
       <button id="addBase" type="button" class="plain" aria-pressed="false">Move the crew base</button>
@@ -90,13 +102,15 @@
 
   <details>
     <summary>Method and limits</summary>
-    <p>An address is isolated if no open road connects it to a road that leaves the area. The app counts each road that crosses the edge of the area as a connection to the outside. It does not know if that road is open further away. A road that leaves the area in the affected area does not count.</p>
-    <p>The count is of addresses, not people. Some addresses have no house or have no permanent resident.</p>
+    <p>An address is isolated if no open road connects it to a road that leaves the area. The app counts each road that crosses the edge of the area as a connection to the outside. It does not know if that road is open further away. A road that leaves the area in the affected area does not count. In your road file, only collector roads and larger roads count as connections to the outside, if the file shows the road type. A main road that ends at the edge of the file also counts, although it is possibly a dead end.</p>
+    <p>The count is of addresses, not people. Some addresses have no house or have no permanent resident. Where the open data has few addresses, the app counts buildings. That count includes sheds, garages and shops.</p>
+    <p>The worldwide roads come from OpenStreetMap. Volunteers make this map, and it is not equally complete in all regions. Compare it with local data before you use the result.</p>
     <p>The app assumes that each road in an affected area is blocked until a crew clears it. This is not always correct. Tap a road to open it if you know that it is open.</p>
-    <p>The crew plan drives on open roads only. A road that one crew clears becomes available to the other crews at that time. The app compares many plans and keeps the best one. The result is good, but it is not always the best possible one. The plan does not include the return to the base, breaks, fuel, night work, or roads that become blocked again.</p>
+    <p>The crew plan drives on open roads only. A road that one crew clears becomes available to the other crews at that time. The app puts small streets that are near each other into one job for one crew. It compares many plans and keeps the best one. The result is good, but it is not always the best possible one. The plan does not include the return to the base, breaks, fuel, night work, or roads that become blocked again.</p>
     <p>The app ignores one-way streets, and load and height limits. Travel speeds depend only on the road class.</p>
     <p>A crew must not enter a damaged road before the responsible agency permits it. Trees, bridges and power lines can be dangerous after a fire or flood.</p>
-    <p>Data: <a href="https://discover.data.vic.gov.au/dataset/vicmap-transport-road-line">Vicmap Transport</a>, <a href="https://discover.data.vic.gov.au/dataset/vicmap-address">Vicmap Address</a> and <a href="https://discover.data.vic.gov.au/dataset/fire-history-records-of-fires-across-victoria">Fire History</a>, © State of Victoria, CC BY 4.0. The app changes the data into a road network.</p>
+    <p>Worldwide data: roads, buildings and place names from the <a href="https://overturemaps.org">Overture Maps Foundation</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, available under the Open Database License. Contains data from TomTom, Esri, Microsoft, Google and others. The addresses come from many <a href="https://docs.overturemaps.org/attribution/">public sources</a>. Place search: <a href="https://www.geonames.org">GeoNames</a>, CC BY 4.0.</p>
+    <p>Data for Victoria: <a href="https://discover.data.vic.gov.au/dataset/vicmap-transport-road-line">Vicmap Transport</a>, <a href="https://discover.data.vic.gov.au/dataset/vicmap-address">Vicmap Address</a> and <a href="https://discover.data.vic.gov.au/dataset/fire-history-records-of-fires-across-victoria">Fire History</a>, © State of Victoria, CC BY 4.0. The app changes the data into a road network.</p>
   </details>
 
   <div id="action">

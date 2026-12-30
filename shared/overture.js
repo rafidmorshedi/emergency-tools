@@ -2,6 +2,7 @@
 // The data is in large Parquet files that are sorted by location. The browser reads only the small parts
 // that cover the study area, directly from the public store. No server of our own is necessary.
 import { parquetMetadataAsync, parquetReadObjects, zstd } from '../vendor/hyparquet/hyparquet.js';
+import { metres } from './network.js';
 
 const STAC = 'https://stac.overturemaps.org';
 export const stats = { bytes: 0, requests: 0 };
@@ -71,7 +72,7 @@ export async function read(theme, type, b, columns, max, what, onProgress = () =
   });
   let done = 0, total = 0;
   const lists = await pool(parts, 6, async p => {
-    const opt = { file: p.file, metadata: p.metadata, compressors: COMPRESSORS, geoparquet: false, useOffsetIndex: true };
+    const opt = { file: p.file, metadata: p.metadata, compressors: COMPRESSORS, utf8: false, geoparquet: false, useOffsetIndex: true };
     // First the boxes only. Then the other columns for the necessary rows.
     const boxes = await parquetReadObjects({ ...opt, columns: ['bbox'], rowStart: p.row, rowEnd: p.row + p.n }), hits = [];
     boxes.forEach(({ bbox: q }, i) => { if (q && overlaps(b, q.xmin, q.ymin, q.xmax, q.ymax)) hits.push(i); });
@@ -80,7 +81,7 @@ export async function read(theme, type, b, columns, max, what, onProgress = () =
     let out = hits.map(i => boxes[i]);
     if (hits.length && columns.length) {
       const first = hits[0], rows = await parquetReadObjects({ ...opt, columns, rowStart: p.row + first, rowEnd: p.row + hits[hits.length - 1] + 1 });
-      out = hits.map(i => Object.assign(rows[i - first], boxes[i]));
+      out = hits.map(i => { const r = Object.assign(rows[i - first], boxes[i]); if (r.geometry) r.geometry = wkb(r.geometry); return r; });
     }
     onProgress(++done, parts.length, total);
     return out;
@@ -96,4 +97,68 @@ export function wkb(bytes) {
   if (t === 1) return { type: 'Point', coordinates: [d.getFloat64(5, le), d.getFloat64(13, le)] };
   if (t === 2) { const n = d.getUint32(5, le); return { type: 'LineString', coordinates: Array.from({ length: n }, (_, i) => [d.getFloat64(9 + i * size, le), d.getFloat64(17 + i * size, le)]) }; }
   return null;
+}
+
+// ---- Road network ----
+const CLASS = { motorway: 0, trunk: 1, primary: 2, secondary: 3, tertiary: 4, residential: 5, living_street: 5, unclassified: 5, unknown: 5, service: 6, track: 7 };
+const CARS = new Set(['vehicle', 'motor_vehicle', 'car', 'truck']);
+// A road that is closed to all cars is not useful for the crews. A private road is, and so is a one-way street.
+export function carsPermitted(rules) {
+  let no = false;
+  for (const r of rules || []) {
+    const w = r.when, cars = !w?.mode?.length || w.mode.some(m => CARS.has(m));
+    if (!cars || r.between || w?.heading || w?.during || w?.vehicle?.length) continue;
+    if (r.access_type === 'denied') no = !(w?.using?.length || w?.recognized?.length); else no = false;
+  }
+  return !no;
+}
+// One record of the source can cross many junctions. This function divides it at each junction.
+export function segmentsToRoads(list) {
+  const roads = [];
+  for (const s of list) {
+    const cls = CLASS[s.class], line = s.geometry?.coordinates, flags = (s.road_flags || []).flatMap(f => (f.between ? [] : f.values || []));
+    if (s.subtype !== 'road' || cls === undefined || s.geometry?.type !== 'LineString' || line.length < 2) continue;
+    if (['driveway', 'parking_aisle', 'drive_through'].includes(s.subclass) || flags.includes('is_abandoned') || flags.includes('is_under_construction') || !carsPermitted(s.access_restrictions)) continue;
+    const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + metres(...line[i - 1], ...line[i]));
+    const len = cum[cum.length - 1], cuts = new Map();
+    // A junction is always at a point of the line. Take the nearest one.
+    for (const c of s.connectors || []) { const d = (c.at ?? 0) * len; let k = 0; for (let i = 1; i < cum.length; i++) if (Math.abs(cum[i] - d) < Math.abs(cum[k] - d)) k = i; cuts.set(k, c.connector_id); }
+    for (const k of [0, line.length - 1]) if (!cuts.has(k)) cuts.set(k, null);
+    const at = [...cuts.keys()].sort((a, b) => a - b), name = s.names?.primary || 'Unnamed';
+    for (let i = 1; i < at.length; i++) roads.push({ ufi: `${s.id}-${i}`, a: cuts.get(at[i - 1]), b: cuts.get(at[i]), line: line.slice(at[i - 1], at[i] + 1), cls, name, track: cls === 7 });
+  }
+  return { roads };
+}
+export async function loadRoads(b, onProgress) {
+  return segmentsToRoads(await read('transportation', 'segment', b, ['id', 'names', 'subtype', 'class', 'subclass', 'connectors', 'road_flags', 'access_restrictions', 'geometry'], 120000, 'road data', onProgress));
+}
+
+// ---- Addresses, or buildings in the places where the open data has few addresses ----
+const TOO_MUCH = /too much/;
+export async function loadHomes(b, onProgress = () => {}) {
+  const c = r => [(r.bbox.xmin + r.bbox.xmax) / 2, (r.bbox.ymin + r.bbox.ymax) / 2], inside = p => p[0] >= b.west && p[0] <= b.east && p[1] >= b.south && p[1] <= b.north;
+  const get = (theme, type, cols, what) => read(theme, type, b, cols, 200000, what, onProgress).catch(e => { if (TOO_MUCH.test(e.message)) return e; throw e; });
+  const [addresses, buildings, divisions] = await Promise.all([
+    get('addresses', 'address', ['address_levels', 'postal_city'], 'address data'), get('buildings', 'building', [], 'building data'),
+    read('divisions', 'division', { west: b.west - 0.05, east: b.east + 0.05, south: b.south - 0.05, north: b.north + 0.05 }, ['names', 'subtype'], 50000, 'place data')
+  ]);
+  if (addresses instanceof Error && buildings instanceof Error) throw addresses;
+  const places = divisions.filter(d => ['locality', 'macrohood', 'neighborhood'].includes(d.subtype) && d.names?.primary).map(d => [...c(d), d.names.primary]);
+  return chooseHomes(addresses, buildings, places, c, inside);
+}
+export function chooseHomes(addresses, buildings, places, c, inside) {
+  // Some regions have only a few addresses in the open data. There, the count of buildings is more useful.
+  const useAddresses = !(addresses instanceof Error) && addresses.length && (buildings instanceof Error || addresses.length >= 0.25 * buildings.length);
+  const unit = useAddresses || buildings instanceof Error ? 'address' : 'building', S = 0.05, cells = new Map(), key = (x, y) => `${Math.floor(x / S)},${Math.floor(y / S)}`;
+  for (const p of places) { const k = key(p[0], p[1]); if (cells.has(k)) cells.get(k).push(p); else cells.set(k, [p]); }
+  const nearest = (x, y) => {
+    let best = '', far = Infinity; const kx = Math.cos(y * Math.PI / 180);
+    const see = l => { for (const p of l || []) { const d = Math.hypot((p[0] - x) * kx, p[1] - y); if (d < far) { far = d; best = p[2]; } } };
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) see(cells.get(key(x + i * S, y + j * S)));
+    if (!best) see(places);
+    return best || 'Unnamed place';
+  };
+  if (unit === 'address' && addresses instanceof Error) throw addresses;
+  const points = (unit === 'address' ? addresses : buildings).map(r => { const [x, y] = c(r); return [x, y, (r.address_levels?.length > 1 && r.address_levels[r.address_levels.length - 1]?.value) || r.postal_city || nearest(x, y)]; }).filter(inside);
+  return { points, unit };
 }

@@ -13,8 +13,7 @@ await step('release', async () => log(await O.release()));
 await step('roads', async () => {
   const r = await O.read('transportation', 'segment', b, ['id', 'names', 'subtype', 'class', 'subclass', 'connectors', 'road_flags', 'access_restrictions', 'geometry'], 1e6, 'roads', (i, all, t) => { document.title = `${i}/${all} ${t}`; });
   log(`${r.length} records`); log(count(r, x => `${x.subtype}/${x.class}/${x.subclass || ''}`));
-  log(count(r, x => show(x.access_restrictions))); log(count(r, x => show(x.road_flags)));
-  for (const x of r.filter(x => x.class === 'primary').slice(0, 2)) log(show({ ...x, geometry: O.wkb(x.geometry).coordinates.length }));
+  const { roads } = O.segmentsToRoads(r); log(`${roads.length} road sections`);
 });
 await step('addresses', async () => { const r = await O.read('addresses', 'address', b, ['address_levels', 'postal_city'], 1e6, 'addresses'); log(`${r.length} records`); log(show(r.slice(0, 2))); });
 await step('buildings', async () => { const r = await O.read('buildings', 'building', b, [], 1e6, 'buildings'); log(`${r.length} records`); log(show(r.slice(0, 1))); });

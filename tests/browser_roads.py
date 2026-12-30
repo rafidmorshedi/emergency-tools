@@ -48,6 +48,7 @@ def page_for(b, ok=True, **kw):
         i, n = int(q.get('startIndex', ['0'])[0]), min(80, int(q.get('count', ['80'])[0]))
         r.fulfill(json={**fc(f[i:i + n]), 'numberMatched': len(f), 'numberReturned': len(f[i:i + n])}, headers=h)
     ctx.route('**/opendata.maps.vic.gov.au/**', wfs)
+    ctx.route('**/stac.overturemaps.org/**', world); ctx.route('**/*.amazonaws.com/**', world)
     pg = ctx.new_page(); pg.errors = []; pg.on('pageerror', lambda e: pg.errors.append(str(e)))
     return pg
 def shot(pg, name, **kw):
@@ -68,6 +69,39 @@ def shapefile():
     with zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED) as z: [z.write(f'{d}/a.{e}', f'a.{e}') for e in ('shp', 'shx', 'dbf', 'prj')]
     return b.getvalue()
 KML = ('<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>' + ' '.join(f'{x},{y},0' for x, y in RING) + '</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>').encode()
+
+def overture():
+    """The invented network as Overture files, at a place in Portugal. Half of the roads have one record for two sections."""
+    import pyarrow as pa, pyarrow.parquet as pq
+    dx, dy = -8.2 - 143.64, 40.0 + 38.66
+    mv = lambda c: (c[0] + dx, c[1] + dy)
+    wkb = lambda l: b'\x01' + (2).to_bytes(4, 'little') + len(l).to_bytes(4, 'little') + b''.join(__import__('struct').pack('<dd', *c) for c in l)
+    box = lambda l: dict(xmin=min(c[0] for c in l), xmax=max(c[0] for c in l), ymin=min(c[1] for c in l), ymax=max(c[1] for c in l))
+    segs = []
+    for f in ROADS['features']:
+        q, l = f['properties'], [mv(c) for c in f['geometry']['coordinates']]
+        segs.append(dict(id=str(q['ufi']), names={'primary': q['ezi_road_name_label']}, subtype='road', **{'class': 'secondary' if q['class_code'] == 3 else 'residential'}, subclass=None, connectors=[dict(connector_id=str(q['from_ufi']), at=0.0), dict(connector_id=str(q['to_ufi']), at=1.0)], road_flags=None, access_restrictions=[dict(access_type='denied', when=dict(heading='backward', mode=None), between=None)] if q['ufi'] % 9 == 0 else None, geometry=wkb(l), bbox=box(l)))
+    path = [mv(P[0, 0]), mv(P[13, 8])]; segs.append(dict(id='foot', names=None, subtype='road', **{'class': 'footway'}, subclass=None, connectors=[dict(connector_id='q', at=0.0), dict(connector_id='r', at=1.0)], road_flags=None, access_restrictions=None, geometry=wkb(path), bbox=box(path)))
+    far = [(100.0, 10.0), (100.1, 10.0)]; segs += [dict(segs[0], id=f'far{i}', geometry=wkb(far), bbox=box(far)) for i in range(300)]
+    pt = lambda f: box([mv(f['geometry']['coordinates'])])
+    st = pa.struct
+    bb = st([(k, pa.float32()) for k in ('xmin', 'xmax', 'ymin', 'ymax')])
+    schema = pa.schema([('id', pa.string()), ('names', st([('primary', pa.string())])), ('subtype', pa.string()), ('class', pa.string()), ('subclass', pa.string()), ('connectors', pa.list_(st([('connector_id', pa.string()), ('at', pa.float64())]))), ('road_flags', pa.list_(st([('values', pa.list_(pa.string())), ('between', pa.list_(pa.float64()))]))), ('access_restrictions', pa.list_(st([('access_type', pa.string()), ('when', st([('heading', pa.string()), ('mode', pa.list_(pa.string()))])), ('between', pa.list_(pa.float64()))]))), ('geometry', pa.binary()), ('bbox', bb)])
+    def file(rows, schema): b = io.BytesIO(); pq.write_table(pa.Table.from_pylist(rows, schema=schema), b, compression='zstd', row_group_size=100); return b.getvalue()
+    return {'segment': file(segs, schema), 'address': file([dict(postal_city=None, address_levels=[dict(value='PT')], bbox=pt(PLACES['features'][0]))], pa.schema([('postal_city', pa.string()), ('address_levels', pa.list_(st([('value', pa.string())]))), ('bbox', bb)])),
+            'building': file([dict(id=str(i), bbox=pt(f)) for i, f in enumerate(PLACES['features'])], pa.schema([('id', pa.string()), ('bbox', bb)])),
+            'division': file([dict(names=dict(primary=n), subtype='locality', bbox=box([mv(P[k])])) for n, k in (('Aldeia', (2, 4)), ('Vila Nova', (11, 2)))], pa.schema([('names', st([('primary', pa.string())])), ('subtype', pa.string()), ('bbox', bb)]))}
+WORLD, SENT = overture(), []
+def world(r):
+    h, u = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*'}, r.request.url
+    if r.request.method == 'OPTIONS': return r.fulfill(status=204, headers=h)
+    if 'amazonaws' in u:
+        d = WORLD[re.search(r'/(\w+)\.parquet', u)[1]]; m = re.match(r'bytes=(\d+)-(\d+)', r.request.headers['range']); a, z = int(m[1]), int(m[2]) + 1; SENT.append(z - a)
+        return r.fulfill(status=206, body=d[a:z], headers=h)
+    if u.endswith('/catalog.json'): return r.fulfill(json={'latest': 'R1'}, headers=h)
+    t = re.search(r'R1/\w+/(\w+)/', u)[1]
+    if u.endswith('collection.json'): return r.fulfill(json={'extent': {'spatial': {'bbox': [[-180, -90, 180, 90], [-180, -90, 180, 90]]}}, 'links': [{'rel': 'item', 'href': f'https://stac.overturemaps.org/R1/x/{t}/0/0.json'}]}, headers=h)
+    r.fulfill(json={'bbox': [-180, -90, 180, 90], 'assets': {'aws': {'href': f'https://o.s3.amazonaws.com/{t}.parquet', 'file:size': len(WORLD[t])}}}, headers=h)
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome' if pathlib.Path('/usr/bin/google-chrome').exists() else None)
@@ -106,7 +140,7 @@ with sync_playwright() as p:
     pg.evaluate("const t = document.getElementById('time'); t.value = 1000; t.dispatchEvent(new Event('input'))"); print(pg.inner_text('#timeText')); assert ': 0 isolated' in pg.inner_text('#timeText')
     shot(pg, 'roads-plan', full_page=True)
     with pg.expect_download() as d: pg.click('#csv')
-    rows = list(csv.DictReader(io.StringIO(pathlib.Path(d.value.path()).read_text()))); assert sum(int(r['addresses_reconnected']) for r in rows) == fire and len(rows[0]) == 14, rows[0]
+    rows = list(csv.DictReader(io.StringIO(pathlib.Path(d.value.path()).read_text()))); assert sum(int(r['addresses_reconnected']) for r in rows) == fire and len(rows[0]) == 15, rows[0]
     with pg.expect_download() as d: pg.click('#geojson')
     assert len(json.loads(pathlib.Path(d.value.path()).read_text())['features']) == len(rows)
     # More crews must not make people wait longer. Old results must have a mark.
@@ -126,6 +160,24 @@ with sync_playwright() as p:
     for x, y in ((500, 300), (700, 300), (700, 500), (500, 500)): pg.locator('#map').click(position={'x': x, 'y': y}); pg.wait_for_timeout(300)
     pg.click('#draw'); pg.wait_for_selector('#shapes li'); assert 'road section' in pg.inner_text('#shapes li')
     assert not pg.errors, pg.errors
+    # Worldwide data: find a place, load, block, plan
+    ready = "document.body.classList.contains('loaded') && document.getElementById('sub').textContent.length > 20"
+    pg = page_for(b, **phone); pg.goto(URL); pg.fill('#place', 'Zurich, CH'); pg.press('#place', 'Enter'); pg.wait_for_selector('#found button'); assert 'Zürich, ZH, Switzerland' in pg.inner_text('#found'), pg.inner_text('#found')
+    shot(pg, 'roads-find', full_page=True)
+    pg.fill('#place', '40.0, -8.2'); pg.press('#place', 'Enter'); pg.wait_for_function("document.getElementById('source').value === 'world'")
+    w, e, so, n = 143.3 - 151.84, 143.98 - 151.84, -38.87 + 78.66, -38.45 + 78.66
+    pg.goto(f'{URL}?area={w},{so},{e},{n}&data=world'); assert pg.input_value('#source') == 'world'; pg.click('#go'); pg.wait_for_function(ready, timeout=30000)
+    print('World:', pg.inner_text('#sub'), '|', sum(SENT), 'of', sum(map(len, WORLD.values())), 'bytes'); assert ' buildings with road access' in pg.inner_text('#sub') and pg.is_hidden('#fireBox') and pg.is_hidden('#gaps')
+    moved = json.loads(json.dumps(FIRE)); g = moved['features'][0]['geometry']; g['coordinates'] = [[[[x - 151.84, y + 78.66] for x, y in RING]]]
+    upload(pg, 'fire.geojson', json.dumps(moved).encode()); print(pg.inner_text('#headline')); assert abs(number(pg) - fire) <= 3 and 'Vila Nova' in pg.inner_text('#groups')
+    pg.click('#go'); pg.wait_for_selector('#plan:not([hidden])', timeout=60000); assert 'isolated buildings are reconnected' in pg.inner_text('#planHead'), pg.inner_text('#planHead')
+    shot(pg, 'roads-world', full_page=True); assert pg.evaluate('document.documentElement.scrollWidth') <= 390 and not pg.errors, pg.errors
+    # A road file of a different agency
+    pg = page_for(b, **phone); pg.goto(URL); pg.select_option('#source', 'file'); pg.click('#go'); assert 'Select a road file' in pg.inner_text('#errorText')
+    own = fc([{'type': 'Feature', 'geometry': {**f['geometry'], 'coordinates': [[c[0] - 151.84, c[1] + 78.66] for c in f['geometry']['coordinates']]}, 'properties': {'ROAD_NAME': f['properties']['ezi_road_name_label'], 'HIERARCHY': 'Arterial' if f['properties']['class_code'] == 3 else 'Local'}} for f in ROADS['features']])
+    pg.set_input_files('#roadFile', files=[{'name': 'council-roads.geojson', 'mimeType': 'application/json', 'buffer': json.dumps(own).encode()}]); pg.wait_for_function(ready, timeout=30000)
+    print('Road file:', pg.inner_text('#roadFileText'), '|', pg.inner_text('#sub')); assert pg.is_hidden('#gaps')
+    upload(pg, 'fire.geojson', json.dumps(moved).encode()); assert abs(number(pg) - fire) <= 0.15 * fire, (number(pg), fire); assert not pg.errors, pg.errors  # a main road that ends at the edge of the file counts as a road out
     pg = page_for(b, ok=False, **phone); pg.goto(URL); pg.click('#go'); pg.wait_for_selector('#error:not([hidden])', timeout=20000); print(pg.inner_text('#errorText'))
     b.close()
 print('Road browser test passed.')
