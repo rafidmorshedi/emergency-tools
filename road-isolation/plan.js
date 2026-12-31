@@ -205,14 +205,16 @@ export function makePlan(net, addresses, blocks, settings, onProgress = () => {}
   };
   const t0 = performance.now(), single = groups(0), flat = new Float64Array(single.work.length);
   const simple = decode(single, flat, false);
-  let tries = 1, plan = simple, value = goal(simple), state = { grouping: single, keys: flat, rate: false };
+  // In a large plan, a list of single small streets is not practical for the crews. There, the streets are always in groups.
+  const large = use.length > 150 && settings.goal !== 'travel'; // for the least travel, the nearest road first is already a good route
+  let tries = 1, plan = simple, value = large ? Infinity : goal(simple), state = { grouping: single, keys: flat, rate: false };
   const attempt = (grouping, keys, rate) => {
     const d = decode(grouping, keys, rate), v = goal(d); tries++;
     if (v < value - 1e-9) { plan = d; value = v; state = { grouping, keys, rate }; return true; }
     return false;
   };
   // First: different group sizes and different strengths of the priority.
-  const starts = [0, 0.25, 0.5, 1, 2, 4].map(cap => (cap ? groups(cap) : single)), list = [];
+  const starts = (large ? [1, 2, 0.5, 4] : [0, 0.25, 0.5, 1, 2, 4]).map(cap => (cap ? groups(cap) : single)), list = [];
   for (const s of starts) {
     list.push([s, new Float64Array(s.work.length).fill(1), true]);
     for (const p of [0, 0.02, 0.05, 0.1, 0.25, 1, 20]) list.push([s, s.key.map(k => k * p), false]);

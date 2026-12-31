@@ -152,7 +152,8 @@ function drawState(d, cleared) {
   d.state.forEach((s, i) => { set[cleared.has(i) ? 'cleared' : s === 2 ? 'blocked' : s === 1 ? 'isolated' : 'open'].push(net.lines[i]); });
   for (const k in set) roads[k].setLatLngs(set[k]);
   dots.clearLayers();
-  for (const i of d.lost) L.circleMarker(net.dots[i], line({ radius: 2.6, color: '#5a3a00', weight: 0.8, fillColor: COLOR.isolated, fillOpacity: 1 })).addTo(dots);
+  const lot = d.lost.length > 3000; // many dots hide the roads
+  for (const i of d.lost) L.circleMarker(net.dots[i], line({ radius: lot ? 1.3 : 2.6, stroke: !lot, color: '#5a3a00', weight: 0.8, fillColor: COLOR.isolated, fillOpacity: 1 })).addTo(dots);
 }
 function headline() {
   const c = closed, n = c.lost.length;

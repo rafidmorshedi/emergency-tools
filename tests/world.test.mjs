@@ -67,6 +67,7 @@ test('large plan: complete, on open roads only, and better than the nearest road
     if (all) assert.equal(seen.size, [...blocks.keys()].filter(id => isolation(net, [], blocks).state[id] === 2).length);
     got[goal + all] = p.plan; const lines = p.crews.reduce((s, c) => s + c.jobs.filter((x, i) => !i || x.group !== c.jobs[i - 1].group).length, 0);
     console.log(`${goal}, all ${all}: wait ${p.plan.wait.toFixed(1)}, travel ${p.plan.travel.toFixed(1)}; nearest ${p.nearest.wait.toFixed(1)}, ${p.nearest.travel.toFixed(1)}; ${seen.size} sections in ${lines} jobs; ${p.tries} plans`);
+    if (goal === 'people') assert.ok(lines < seen.size / 3, `${lines} jobs for ${seen.size} sections`);
     if (goal === 'people') assert.ok(p.plan.wait < p.nearest.wait); else assert.ok(p.plan.travel <= p.nearest.travel + 1e-9);
   }
   assert.ok(got.travelfalse.travel < got.peoplefalse.travel);
