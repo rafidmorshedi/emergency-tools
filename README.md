@@ -64,7 +64,7 @@ These tests use invented terrain. Nobody has compared the results with real towe
 3. Find the road sections in each affected area, on each crossing line and near each damage point (50 m).
 4. An address is isolated if no open road connects it to a road that crosses the edge of the area. A crossing in the affected area does not count.
 5. For the crew plan, first find the path that reconnects the most addresses for each hour of work. Repeat until all are connected.
-6. Put small streets that are near each other into one job (the app tests groups of 0 to 4 hours of work; with more than 150 road sections, the minimum is 0.5 hours, but not for "Least travel"). Give the jobs to the crews. A crew uses only roads that are open at that time. Then change the order many times and keep the best plan.
+6. Put small streets that are near each other into one job for one crew. With more than 150 road sections, the app compares two methods: branches of the road network, and zones of streets that touch each other (for dense towns). The work in one job is 0.5 to 4 hours. Each job change has a cost of 3 minutes in the score. Give the jobs to the crews. A crew uses only roads that are open at that time. Then change the order many times and keep the best plan.
 
 The problem is a crew scheduling and routing problem. The exact answer is not practical for a real area.
 

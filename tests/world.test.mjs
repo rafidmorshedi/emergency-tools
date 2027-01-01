@@ -72,3 +72,10 @@ test('large plan: complete, on open roads only, and better than the nearest road
   }
   assert.ok(got.travelfalse.travel < got.peoplefalse.travel);
 });
+
+test('dense town: each crew gets zones of streets, not hundreds of small jobs', () => {
+  const { net, addresses } = district({ towns: 2, grid: 28 }), { blocks } = blockedSections(net, readShapes({ type: 'Polygon', coordinates: [[[143.33, -38.8], [143.93, -38.8], [143.93, -38.5], [143.33, -38.5], [143.33, -38.8]]] }), edgeFinder(net));
+  const p = makePlan(net, addresses, blocks, { crews: 8, bases: [[...net.exits][0]], assess: 10, clear: 2, point: 2, goal: 'people', all: false }, () => {}, 4000), lines = p.crews.reduce((s, c) => s + c.jobs.filter((x, i) => !i || x.group !== c.jobs[i - 1].group).length, 0);
+  console.log(`dense town: ${p.needed} sections in ${lines} jobs, wait ${p.plan.wait.toFixed(1)} (nearest ${p.nearest.wait.toFixed(1)})`);
+  assert.equal(p.back, p.isolated); assert.ok(lines < p.needed / 12); assert.ok(p.plan.wait < p.nearest.wait);
+});

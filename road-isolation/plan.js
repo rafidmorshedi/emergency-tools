@@ -199,9 +199,11 @@ export function makePlan(net, addresses, blocks, settings, onProgress = () => {}
   }
   const goal = p => {
     const travel = p.crews.reduce((s, c) => s + c.travel, 0), each = travel / crewCount, miss = p.left * 1000;
+    // Each change to a different job costs the crew a few minutes, so a plan with fewer and larger jobs is better.
+    const change = 0.05 * p.crews.reduce((s, c) => s + c.jobs.reduce((n, x, i) => n + (!i || x.group !== c.jobs[i - 1].group), 0), 0) / crewCount;
     if (settings.goal === 'travel') return travel + 0.02 * p.wait + 0.02 * p.hours + miss;
-    if (settings.goal === 'balance') return p.wait + 0.7 * each + 0.05 * p.hours + miss;
-    return p.wait + 0.1 * each + 0.01 * p.hours + miss;
+    if (settings.goal === 'balance') return p.wait + 0.7 * each + 0.05 * p.hours + change + miss;
+    return p.wait + 0.1 * each + 0.01 * p.hours + change + miss;
   };
   const t0 = performance.now(), single = groups(0), flat = new Float64Array(single.work.length);
   const simple = decode(single, flat, false);
@@ -214,10 +216,10 @@ export function makePlan(net, addresses, blocks, settings, onProgress = () => {}
     return false;
   };
   // First: different group sizes and different strengths of the priority.
-  const starts = (large ? [1, 2, 0.5, 4] : [0, 0.25, 0.5, 1, 2, 4]).map(cap => (cap ? groups(cap) : single)), list = [];
+  const starts = large ? [zones(2), groups(2), zones(1), groups(1), zones(4), groups(4), zones(0.5), groups(0.5)] : [0, 0.25, 0.5, 1, 2, 4].map(cap => (cap ? groups(cap) : single)), list = [];
   for (const s of starts) {
     list.push([s, new Float64Array(s.work.length).fill(1), true]);
-    for (const p of [0, 0.02, 0.05, 0.1, 0.25, 1, 20]) list.push([s, s.key.map(k => k * p), false]);
+    for (const p of large ? [0, 0.05, 0.25, 1] : [0, 0.02, 0.05, 0.1, 0.25, 1, 20]) list.push([s, s.key.map(k => k * p), false]);
   }
   list.forEach((x, i) => { if (performance.now() - t0 < budget * 0.6) { attempt(...x); onProgress(0.05 + 0.45 * i / list.length, `${tries} plans compared`); } });
   // Then: small random changes to the priorities of the best plan.
@@ -266,6 +268,42 @@ export function makePlan(net, addresses, blocks, settings, onProgress = () => {}
     const key = new Float64Array(keep.length); let sum = 0;
     keep.forEach((u, k) => { key[k] = sum / crewCount + (needed.has(u.jobs[0]) ? 0 : net.edges[jobs[u.jobs[0]].edge].cls / 4); sum += u.work; });
     return { of, key, work: Float64Array.from(keep, u => Math.max(u.all, 1e-4)), gain: Float64Array.from(keep, u => u.gain + 0.01) };
+  }
+
+  // Zones for a dense town: streets that touch each other, with approximately `cap` hours of work in each zone.
+  // The roads that lead to a large part of the town stay separate.
+  function zones(cap) {
+    const size = jobs.length, total = new Float64Array(size), behind = new Float64Array(size), of = new Int32Array(size).fill(-1), ends = new Map(), list = [];
+    for (const i of use) { total[i] = jobs[i].hours; behind[i] = tree.gain[i] || 0; for (const n of [jobs[i].a, jobs[i].b]) { if (!ends.has(n)) ends.set(n, []); ends.get(n).push(i); } }
+    for (let x = order.length - 1; x >= 0; x--) { const i = order[x], p = tree.parent[i]; if (p >= 0) { total[p] += total[i]; behind[p] += behind[i]; } }
+    const all = use.reduce((s, i) => s + jobs[i].hours, 0), main = Math.max(3 * cap, 0.06 * all), isMain = i => needed.has(i) && total[i] > main;
+    const mid = jobs.map(j => { const a = net.nodes[j.a], b = net.nodes[j.b]; return [(a.lon + b.lon) / 2, (a.lat + b.lat) / 2]; }), gap = (i, c) => metres(mid[i][0], mid[i][1], c[0], c[1]);
+    const next = i => [...ends.get(jobs[i].a), ...ends.get(jobs[i].b)];
+    // Grow one zone from a first road. Always add the nearest road that touches the zone.
+    const grow = (first, same) => {
+      const z = { jobs: [], work: 0 }, edge = new Set([first]), k = list.length; list.push(z);
+      while (edge.size && z.work < cap) {
+        let best = -1, far = Infinity;
+        for (const i of edge) { const d = gap(i, mid[first]); if (d < far) { far = d; best = i; } }
+        edge.delete(best); of[best] = k; z.jobs.push(best); z.work += jobs[best].hours;
+        for (const m of next(best)) if (of[m] < 0 && isMain(m) === same && needed.has(m) === needed.has(first)) edge.add(m);
+      }
+    };
+    for (const i of [...order, ...use.filter(i => !needed.has(i))]) if (of[i] < 0) grow(i, isMain(i));
+    // A small rest joins the nearest zone of the same type that has space.
+    const centre = z => mid[z.jobs[0]], small = list.map((z, k) => k).filter(k => list[k].work < 0.4 * cap).sort((a, b) => list[a].work - list[b].work);
+    for (const k of small) {
+      const z = list[k], kind = isMain(z.jobs[0]), need = needed.has(z.jobs[0]);
+      if (kind) continue;
+      let best = -1, far = 300 + 500 * cap;
+      list.forEach((y, m) => { if (m === k || !y.jobs.length || y.work + z.work > 1.4 * cap || isMain(y.jobs[0]) || needed.has(y.jobs[0]) !== need) return; const d = gap(z.jobs[0], centre(y)); if (d < far) { far = d; best = m; } });
+      if (best >= 0) { for (const i of z.jobs) of[i] = best; list[best].jobs.push(...z.jobs); list[best].work += z.work; z.jobs = []; }
+    }
+    const rank = new Map(order.map((i, r) => [i, r])), keep = list.filter(z => z.jobs.length).map(z => ({ ...z, first: z.jobs.reduce((r, i) => Math.min(r, rank.get(i) ?? 1e9), 1e9) })).sort((a, b) => a.first - b.first);
+    const key = new Float64Array(keep.length); let sum = 0;
+    keep.forEach((z, k) => { for (const i of z.jobs) of[i] = k; key[k] = sum / crewCount; sum += z.work; });
+    const big = z => isMain(z.jobs[0]), most = (z, a) => z.jobs.reduce((m, i) => Math.max(m, a[i]), 0);
+    return { of, key, work: Float64Array.from(keep, z => (big(z) ? most(z, total) : z.work)), gain: Float64Array.from(keep, z => (big(z) ? most(z, behind) : z.jobs.reduce((s, i) => s + (tree.gain[i] || 0), 0)) + 0.01) };
   }
 
   function finishPlan(p, first, count) {
