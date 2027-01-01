@@ -45,7 +45,7 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = f'http://127.0.0.1:{srv.server_port}/search-planner/'
 
 def page_for(b, ok=True, **kw):
-    ctx = b.new_context(accept_downloads=True, **kw); ctx.route('**/tile.openstreetmap.org/**', lambda r: r.abort()); cors = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*'}
+    ctx = b.new_context(accept_downloads=True, **kw); ctx.route('**/tile.openstreetmap.org/**', lambda r: r.abort()); ctx.route('**/index/overture.json', lambda r: r.fulfill(status=404)); cors = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*'}
     ctx.route('**/elevation-tiles-prod/**', lambda r: r.fulfill(body=tile(*r.request.url[:-4].split('/')[-3:]), content_type='image/png', headers=cors))
     ctx.route('**/data.source.coop/**', lambda r: r.fulfill(status=503, headers=cors))
     def world(r):

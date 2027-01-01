@@ -21,14 +21,24 @@ async function fetchRetry(url, init, ok) {
   }
 }
 // The index files of one release do not change, so the browser keeps its copy and asks the server only one time.
-const json = url => fetchRetry(url, { cache: /catalog\.json$/.test(url) ? 'default' : 'force-cache' }, r => r.ok);
+const json = url => fetchRetry(url, { cache: /catalog\.json$|index\/overture/.test(url) ? 'default' : 'force-cache' }, r => r.ok);
 const memo = new Map(), once = (key, make) => { if (!memo.has(key)) memo.set(key, make().catch(e => { memo.delete(key); throw e; })); return memo.get(key); };
 
 // Only the newest releases stay available, so the app looks up the name of the newest one.
 export const release = () => once('release', async () => (await json(`${STAC}/catalog.json`)).latest);
 const overlaps = (b, w, s, e, n) => w <= b.east && e >= b.west && s <= b.north && n >= b.south;
 
+// Overture deletes a release after approximately 60 days. Our own index is good until then. It is quicker, and it also
+// operates when the Overture catalogue has a fault. After that time, or without our index, the app asks the catalogue.
+const STORE = 'https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/release/';
+const ownIndex = () => once('index', () => json(new URL('../index/overture.json', import.meta.url).href));
+const age = name => (Date.now() - Date.parse(name.slice(0, 10))) / 864e5;
 async function files(theme, type, b) {
+  const own = await ownIndex().catch(() => null), fromOwn = () => own.types[type].files.filter(f => overlaps(b, ...f.slice(2))).map(([name, size]) => ({ url: `${STORE}${own.release}/${own.types[type].path}${name}`, size }));
+  if (own?.types[type] && age(own.release) < 50) return fromOwn();
+  try { return await catalogFiles(theme, type, b); } catch (e) { if (own?.types[type]) return fromOwn(); throw e; }
+}
+async function catalogFiles(theme, type, b) {
   const base = `${STAC}/${await release()}/${theme}/${type}/`, c = await once(base, () => json(`${base}collection.json`));
   const items = c.links.filter(l => l.rel === 'item').map(l => new URL(l.href, `${base}collection.json`).href), boxes = c.extent.spatial.bbox;
   // The first box is the total. Then there is one box for each file.

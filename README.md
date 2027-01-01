@@ -26,6 +26,10 @@ python3 tests/browser_search.py # search page (needs Playwright and pyarrow)
 
 To publish, turn on GitHub Pages for the `main` branch and the root folder.
 
+## Index of the worldwide data
+
+`index/overture.json` lists the Overture Maps files and their locations. The workflow "Overture index" makes it from the public store. Overture deletes each release after approximately 60 days, so start the workflow again each month (Actions > Overture index > Run workflow). If the index is older than 50 days, the apps use the Overture catalogue.
+
 ## Structure
 
 - `shared/`: terrain tiles, line of sight, coverage, road network, affected areas, Vicmap data, worldwide data (Overture Maps), road files. A new tool can use the same code.

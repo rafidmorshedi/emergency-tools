@@ -39,7 +39,7 @@ URL = f'http://127.0.0.1:{srv.server_port}/road-isolation/'
 
 def page_for(b, ok=True, **kw):
     ctx = b.new_context(accept_downloads=True, **kw)
-    ctx.route('**/tile.openstreetmap.org/**', lambda r: r.abort())
+    ctx.route('**/tile.openstreetmap.org/**', lambda r: r.abort()); ctx.route('**/index/overture.json', lambda r: r.fulfill(status=404))
     def wfs(r):
         h = {'Access-Control-Allow-Origin': '*'}
         if not ok: return r.fulfill(status=503, headers=h)

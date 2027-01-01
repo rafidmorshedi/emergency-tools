@@ -1,0 +1,19 @@
+name: Overture index
+# Makes the list of map data files again. Start it by hand after a new Overture release (each month).
+on:
+  workflow_dispatch:
+  push: { paths: [tools/build-index.mjs, .github/workflows/index.yml] }
+permissions: { contents: write }
+jobs:
+  index:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tools/build-index.mjs
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index/overture.json
+          git diff --cached --quiet || { git commit -m "Update the Overture file index"; git pull --rebase; git push; }

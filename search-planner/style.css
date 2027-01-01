@@ -28,3 +28,4 @@ form h2:not(:first-child) { margin-top: 1rem; }
 .point.base { border-radius: 5px; color: #12332c; border-color: #12332c; }
 .leaflet-popup-content { font: 400 15px/1.4 Overpass, sans-serif; color: #12332c; } .leaflet-popup-content b { display: block; }
 .ready #where { order: 1; border-top: 2px solid var(--ink); padding-top: 1.2rem; } .ready #settings { order: 1; } .ready details { order: 2; } .ready #action { order: 3; }
+#settings, .inner { grid-template-columns: minmax(0, 1fr); } form label select { flex: 0 1 auto; }
