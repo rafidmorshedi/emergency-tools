@@ -11,15 +11,17 @@ async function fetchRetry(url, init, ok) {
   for (let attempt = 0; ; attempt++) {
     try {
       const r = await fetch(url, init);
+      if (r.status === 429) { attempt = 2; throw new Error('the server is busy'); }
       if (!ok(r)) throw new Error(`HTTP ${r.status}`);
-      return await (init ? r.arrayBuffer() : r.json());
+      return await (init?.headers ? r.arrayBuffer() : r.json());
     } catch (e) {
       if (attempt === 2) throw new Error(`The Overture Maps data did not load (${e.message}). Try again.`);
       await new Promise(done => setTimeout(done, 700 * (attempt + 1)));
     }
   }
 }
-const json = url => fetchRetry(url, undefined, r => r.ok);
+// The index files of one release do not change, so the browser keeps its copy and asks the server only one time.
+const json = url => fetchRetry(url, { cache: /catalog\.json$/.test(url) ? 'default' : 'force-cache' }, r => r.ok);
 const memo = new Map(), once = (key, make) => { if (!memo.has(key)) memo.set(key, make().catch(e => { memo.delete(key); throw e; })); return memo.get(key); };
 
 // Only the newest releases stay available, so the app looks up the name of the newest one.
@@ -89,18 +91,29 @@ export async function read(theme, type, b, columns, max, what, onProgress = () =
   return lists.flat();
 }
 
-// Geometry in the WKB format: only lines and points are necessary.
+// Geometry in the WKB format.
 export function wkb(bytes) {
   if (!(bytes instanceof Uint8Array)) return bytes;
   const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), le = d.getUint8(0) === 1, type = d.getUint32(1, le), t = type % 1000 & 0xff;
   const size = 8 * (2 + ((type & 0x80000000) || (type % 10000 >= 1000 && type < 10000) ? 1 : 0));
   if (t === 1) return { type: 'Point', coordinates: [d.getFloat64(5, le), d.getFloat64(13, le)] };
   if (t === 2) { const n = d.getUint32(5, le); return { type: 'LineString', coordinates: Array.from({ length: n }, (_, i) => [d.getFloat64(9 + i * size, le), d.getFloat64(17 + i * size, le)]) }; }
+  if (t === 3 || t >= 4 && t <= 6) {
+    // Polygons and multi-part shapes. Each part of a multi-part shape has its own header.
+    let at = 5;
+    const ring = () => { const n = d.getUint32(at, le), out = []; at += 4; for (let i = 0; i < n; i++, at += size) out.push([d.getFloat64(at, le), d.getFloat64(at + 8, le)]); return out; };
+    const polygon = () => { const n = d.getUint32(at, le), out = []; at += 4; for (let i = 0; i < n; i++) out.push(ring()); return out; };
+    if (t === 3) return { type: 'Polygon', coordinates: polygon() };
+    const n = d.getUint32(at, le), out = []; at += 4;
+    for (let i = 0; i < n; i++) { at += 5; if (t === 4) { out.push([d.getFloat64(at, le), d.getFloat64(at + 8, le)]); at += size; } else out.push(t === 5 ? ring() : polygon()); }
+    return { type: ['MultiPoint', 'MultiLineString', 'MultiPolygon'][t - 4], coordinates: out };
+  }
   return null;
 }
 
 // ---- Road network ----
 const CLASS = { motorway: 0, trunk: 1, primary: 2, secondary: 3, tertiary: 4, residential: 5, living_street: 5, unclassified: 5, unknown: 5, service: 6, track: 7 };
+const FOOT = new Set(['path', 'footway', 'bridleway', 'cycleway', 'steps', 'pedestrian']);
 const CARS = new Set(['vehicle', 'motor_vehicle', 'car', 'truck']);
 // A road that is closed to all cars is not useful for the crews. A private road is, and so is a one-way street.
 export function carsPermitted(rules) {
@@ -113,19 +126,22 @@ export function carsPermitted(rules) {
   return !no;
 }
 // One record of the source can cross many junctions. This function divides it at each junction.
-export function segmentsToRoads(list) {
+// With `walk`, footpaths are included, and `drive` shows which roads are for cars.
+export function segmentsToRoads(list, { walk = false } = {}) {
   const roads = [];
   for (const s of list) {
-    const cls = CLASS[s.class], line = s.geometry?.coordinates, flags = (s.road_flags || []).flatMap(f => (f.between ? [] : f.values || []));
+    const cls = CLASS[s.class] ?? (walk && FOOT.has(s.class) ? 8 : undefined), line = s.geometry?.coordinates, flags = (s.road_flags || []).flatMap(f => (f.between ? [] : f.values || []));
     if (s.subtype !== 'road' || cls === undefined || s.geometry?.type !== 'LineString' || line.length < 2) continue;
-    if (['driveway', 'parking_aisle', 'drive_through'].includes(s.subclass) || flags.includes('is_abandoned') || flags.includes('is_under_construction') || !carsPermitted(s.access_restrictions)) continue;
+    if (['driveway', 'parking_aisle', 'drive_through'].includes(s.subclass) || flags.includes('is_abandoned') || flags.includes('is_under_construction')) continue;
+    const cars = cls < 8 && carsPermitted(s.access_restrictions);
+    if (!cars && !walk) continue;
     const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + metres(...line[i - 1], ...line[i]));
     const len = cum[cum.length - 1], cuts = new Map();
     // A junction is always at a point of the line. Take the nearest one.
     for (const c of s.connectors || []) { const d = (c.at ?? 0) * len; let k = 0; for (let i = 1; i < cum.length; i++) if (Math.abs(cum[i] - d) < Math.abs(cum[k] - d)) k = i; cuts.set(k, c.connector_id); }
     for (const k of [0, line.length - 1]) if (!cuts.has(k)) cuts.set(k, null);
     const at = [...cuts.keys()].sort((a, b) => a - b), name = s.names?.primary || 'Unnamed';
-    for (let i = 1; i < at.length; i++) roads.push({ ufi: `${s.id}-${i}`, a: cuts.get(at[i - 1]), b: cuts.get(at[i]), line: line.slice(at[i - 1], at[i] + 1), cls, name, track: cls === 7 });
+    for (let i = 1; i < at.length; i++) roads.push({ ufi: `${s.id}-${i}`, a: cuts.get(at[i - 1]), b: cuts.get(at[i]), line: line.slice(at[i - 1], at[i] + 1), cls, name, track: cls === 7, ...(walk && { drive: cars && cls < 7 }) });
   }
   return { roads };
 }
@@ -161,4 +177,13 @@ export function chooseHomes(addresses, buildings, places, c, inside) {
   if (unit === 'address' && addresses instanceof Error) throw addresses;
   const points = (unit === 'address' ? addresses : buildings).map(r => { const [x, y] = c(r); return [x, y, (r.address_levels?.length > 1 && r.address_levels[r.address_levels.length - 1]?.value) || r.postal_city || nearest(x, y)]; }).filter(inside);
   return { points, unit };
+}
+
+// ---- For walking: all roads and paths, and water ----
+export async function loadPaths(b, onProgress) {
+  return segmentsToRoads(await read('transportation', 'segment', b, ['id', 'names', 'subtype', 'class', 'subclass', 'connectors', 'road_flags', 'access_restrictions', 'geometry'], 80000, 'path data', onProgress), { walk: true });
+}
+export async function loadWater(b, onProgress) {
+  const list = await read('base', 'water', b, ['subtype', 'class', 'names', 'geometry'], 40000, 'water data', onProgress);
+  return list.map(w => ({ subtype: w.subtype, cls: w.class, name: w.names?.primary || '', geometry: w.geometry })).filter(w => /Line|Polygon/.test(w.geometry?.type));
 }

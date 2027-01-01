@@ -411,7 +411,7 @@ $('csv').onclick = () => {
 };
 $('geojson').onclick = () => save(JSON.stringify({
   type: 'FeatureCollection', name: 'recovery-plan',
-  metadata: { tool: 'road-isolation', version: '0.2', created_at: new Date().toISOString(), authority: 'research_estimate', warning: 'For planning and training only. Not for operational use.', source: SOURCES[source], count_of: unit[1], area: docs.bounds, settings: { ...settings, bases }, affected_areas: shapes.map(s => s.name), isolated: plan.isolated, average_wait_h: +plan.plan.wait.toFixed(2) },
+  metadata: { tool: 'road-isolation', version: '0.3', created_at: new Date().toISOString(), authority: 'research_estimate', warning: 'For planning and training only. Not for operational use.', source: SOURCES[source], count_of: unit[1], area: docs.bounds, settings: { ...settings, bases }, affected_areas: shapes.map(s => s.name), isolated: plan.isolated, average_wait_h: +plan.plan.wait.toFixed(2) },
   features: rows().map(j => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: net.lines[j.edge].map(c => [c[1], c[0]]) }, properties: { class_id: 'road_closure', priority: j.priority, crew: j.crew, job: j.job, road: title(j.name), affected_km: +j.km.toFixed(3), blocked_points: j.points, work_start_h: +j.start.toFixed(2), open_h: +j.finish.toFixed(2), reconnected: j.back } }))
 }, null, 1), 'recovery-plan.geojson', 'application/geo+json');
 

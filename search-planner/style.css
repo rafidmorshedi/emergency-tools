@@ -1,0 +1,30 @@
+h3 { font-size: 1.05rem; font-weight: 700; margin: 1.4rem 0 .3rem; }
+.field { display: grid; gap: .3rem; margin-top: .9rem; font-weight: 600; }
+select { min-height: 44px; max-width: 100%; border: 1.5px solid var(--line); border-radius: 4px; background: var(--paper); padding: .3rem .5rem; font-size: 1rem; }
+.field select, form label select { min-width: 0; } form label select { max-width: 60%; }
+form label span { flex: none; } form label.check span { flex: 1; white-space: normal; }
+form h2:not(:first-child) { margin-top: 1rem; }
+.check { display: flex; align-items: center; gap: .6rem; } .check input { height: 1.5rem; }
+.inner { display: grid; gap: .55rem; padding: .4rem 0 .8rem; } .inner p { margin: 0; }
+#where { display: grid; gap: .6rem; } #where .row { margin-top: 0; } #where .plain { flex: 1 1 12rem; } #where #find .plain { flex: none; }
+#find { border-top: 0; padding: 0; gap: .3rem; } #find label { font-weight: 600; }
+#find div { display: flex; gap: .6rem; } #find input { flex: 1; width: auto; min-width: 0; text-align: left; }
+.items { list-style: none; } .items button { min-height: 44px; text-align: left; background: none; border: 0; color: var(--act); font-weight: 600; text-decoration: underline; }
+
+#key { list-style: none; display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin-top: .3rem; font-variant-numeric: tabular-nums; } #keyTitle { margin-top: .5rem; }
+#key i { display: inline-block; width: 1.5rem; height: .95rem; margin-right: .4rem; vertical-align: -.1rem; border-radius: 2px; }
+#chart { margin-top: 1.3rem; } #chartTitle { font-weight: 600; }
+#bars { list-style: none; display: grid; gap: .45rem; margin-top: .5rem; }
+#bars button { position: relative; width: 100%; min-height: 46px; display: flex; justify-content: space-between; align-items: center; gap: .8rem; padding: .3rem .8rem; border: 1.5px solid var(--line); border-radius: 4px; background: var(--paper); font-variant-numeric: tabular-nums; overflow: hidden; }
+#bars i { position: absolute; inset: 0 auto 0 0; background: #f0963a; opacity: .5; } #bars span, #bars b { position: relative; }
+#bars button[aria-pressed=true] { border-color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); font-weight: 700; } #bars b { font-size: 1.15rem; }
+#tasks { list-style: none; border-top: 1px solid var(--line); }
+#tasks button { width: 100%; display: grid; grid-template-columns: 3rem 1fr auto; gap: .1rem .6rem; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: .65rem 0; font-variant-numeric: tabular-nums; }
+#tasks small { grid-column: 2 / -1; color: var(--soft); font-size: .9rem; } #tasks .tag { position: static; justify-self: start; }
+
+.tag { display: grid; place-items: center; min-width: 30px; height: 26px; padding: 2px 5px 0; border-radius: 4px; background: #12332c; color: #fff; font: 800 14px/1 Overpass, sans-serif; box-shadow: 0 0 0 2px #fff; }
+.tag.path { background: #0a5c93; }
+.point { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #7a1014; font: 800 15px/1 Overpass, sans-serif; padding-top: 2px; border: 4px solid #7a1014; box-shadow: 0 1px 5px #0008; }
+.point.base { border-radius: 5px; color: #12332c; border-color: #12332c; }
+.leaflet-popup-content { font: 400 15px/1.4 Overpass, sans-serif; color: #12332c; } .leaflet-popup-content b { display: block; }
+.ready #where { order: 1; border-top: 2px solid var(--ink); padding-top: 1.2rem; } .ready #settings { order: 1; } .ready details { order: 2; } .ready #action { order: 3; }

@@ -2,6 +2,7 @@
 // Each job is one blocked road section. A crew drives to it on open roads only, assesses it, clears it,
 // and leaves at the other end. Then all crews can use it. This is a crew scheduling and routing problem.
 // The exact answer is not practical, so the code builds good orders and improves them.
+import { FastHeap } from '../shared/heap.js';
 import { SPEED, Sets, accessNode, components, hours, metres } from '../shared/network.js';
 
 class Heap {
@@ -18,26 +19,6 @@ class Heap {
       for (let i = 0; ;) { let c = 2 * i + 1; if (c >= a.length) break; if (c + 1 < a.length && a[c + 1][0] < a[c][0]) c++; if (a[i][0] <= a[c][0]) break; [a[i], a[c]] = [a[c], a[i]]; i = c; }
     }
     return top;
-  }
-}
-// The same, with number arrays only. This one is for the part of the code that runs many thousands of times.
-class FastHeap {
-  constructor() { this.k = new Float64Array(1024); this.v = new Int32Array(1024); this.size = 0; }
-  clear() { this.size = 0; }
-  top() { return this.k[0]; }
-  push(k, v) {
-    let i = this.size++;
-    if (i >= this.k.length) { const a = new Float64Array(2 * i), b = new Int32Array(2 * i); a.set(this.k); b.set(this.v); this.k = a; this.v = b; }
-    const K = this.k, V = this.v;
-    while (i) { const p = (i - 1) >> 1; if (K[p] <= k) break; K[i] = K[p]; V[i] = V[p]; i = p; }
-    K[i] = k; V[i] = v;
-  }
-  pop() {
-    const K = this.k, V = this.v, out = V[0], n = --this.size, k = K[n], v = V[n];
-    let i = 0;
-    for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (K[c] >= k) break; K[i] = K[c]; V[i] = V[c]; i = c; }
-    K[i] = k; V[i] = v;
-    return out;
   }
 }
 // Removes the nodes of the open network that cannot change a travel time: dead ends and points in the middle of a road.

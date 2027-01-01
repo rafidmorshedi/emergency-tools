@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 10l9-6 15 7-3 15-14 3z' fill='%23f0963a' stroke='%2312332c' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='4' fill='%2312332c'/%3E%3C/svg%3E">
+<title>Search area planner</title>
+<meta name="description" content="Plan search segments and team tasks from walking times, terrain and lost person statistics. Runs fully in the browser.">
+<link rel="stylesheet" href="../vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="../shared/base.css">
+<link rel="stylesheet" href="../shared/app.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map" aria-label="Map of the search area"></div>
+<main id="panel">
+  <header>
+    <h1>Search area planner</h1>
+    <p class="note">For planning, training and exercises only. If a person is missing, call the police or your emergency number immediately.</p>
+  </header>
+  <div id="error" role="alert" hidden><p id="errorText"></p></div>
+
+  <section id="results" hidden aria-labelledby="headline">
+    <h2 id="headline" aria-live="polite"></h2>
+    <p id="sub"></p>
+    <p id="stale" class="flag" hidden>The settings are different from this plan. Make the plan again.</p>
+    <label class="field">Map shows <select id="what"><option value="probability">Where the person possibly is</option><option value="person">Walking time of the person</option><option value="team">Travel time of the teams</option><option value="none">Segments only</option></select></label>
+    <p id="keyTitle" class="note"></p>
+    <ul id="key"></ul>
+    <div id="chart"><p id="chartTitle">Chance to find the person after each shift</p><ol id="bars"></ol></div>
+    <h3 id="taskTitle"></h3>
+    <p id="taskNote" class="note"></p>
+    <ol id="tasks"></ol>
+    <div class="row">
+      <button id="gpx" type="button" class="plain">Download for GPS (GPX)</button>
+      <button id="csv" type="button" class="plain">Download the tasks (CSV)</button>
+      <button id="geojson" type="button" class="plain">Download GeoJSON</button>
+    </div>
+  </section>
+
+  <section id="where">
+    <p id="start">Set the last known point on the map. Then make the plan.</p>
+    <form id="find" role="search">
+      <label for="place">Find a place</label>
+      <div><input id="place" type="search" autocomplete="off" enterkeyhint="search" placeholder="Town, or latitude, longitude"><button type="submit" class="plain">Find</button></div>
+      <ul id="found" class="items"></ul>
+    </form>
+    <div class="row">
+      <button id="setStart" type="button" class="plain" aria-pressed="false">Set the last known point</button>
+      <button id="setBase" type="button" class="plain" aria-pressed="false">Set the team base</button>
+    </div>
+    <p id="points" class="note"></p>
+  </section>
+
+  <form id="settings">
+    <h2>Missing person</h2>
+    <label>Type of person <select id="category"></select></label>
+    <label>Time since the person was seen <span><input id="hours" type="number" min="0.5" max="240" step="0.5" required> h</span></label>
+    <label>Walking speed, compared with a fit adult <span><input id="pace" type="number" min="10" max="150" step="5" required> %</span></label>
+    <h2>Teams</h2>
+    <label>Area teams <span><input id="areaTeams" type="number" min="1" max="50" step="1" required></span></label>
+    <label>Searchers in each area team <span><input id="people" type="number" min="1" max="30" step="1" required></span></label>
+    <label>Path teams in the first shift <span><input id="pathTeams" type="number" min="0" max="20" step="1" required></span></label>
+    <label>Length of one shift <span><input id="shift" type="number" min="2" max="16" step="0.5" required> h</span></label>
+    <label>Number of shifts <span><input id="shifts" type="number" min="1" max="8" step="1" required></span></label>
+    <label class="check"><input id="vehicles" type="checkbox"> <span>Teams can drive on roads</span></label>
+    <details>
+      <summary>Terrain and visibility</summary>
+      <div class="inner">
+        <label>Walking time rule <select id="rule"><option value="naismith">Naismith, with corrections</option><option value="tobler">Tobler</option><option value="gps">From GPS tracks</option></select></label>
+        <label>Plants on the ground <select id="trees"><option value="map">Use the tree map</option><option value="forest">All forest</option><option value="open">All open ground</option></select></label>
+        <label>Speed in forest, away from paths <span><input id="forestSpeed" type="number" min="5" max="100" step="5" required> %</span></label>
+        <label>Search speed on open flat ground <span><input id="sweepSpeed" type="number" min="0.2" max="5" step="0.1" required> km/h</span></label>
+        <label>Team walking speed <span><input id="teamPace" type="number" min="20" max="120" step="5" required> %</span></label>
+        <label>A searcher can see the person, in forest <span><input id="seeForest" type="number" min="1" max="200" step="1" required> m</span></label>
+        <label>A searcher can see the person, on open ground <span><input id="seeOpen" type="number" min="1" max="500" step="1" required> m</span></label>
+        <label>Clothes of the person <select id="visible"><option value="high">Bright</option><option value="medium">Medium</option><option value="low">Dark or hidden</option></select></label>
+      </div>
+    </details>
+    <details>
+      <summary>Distance statistics</summary>
+      <div class="inner">
+        <p id="source" class="note"></p>
+        <label>25% are found inside <span><input id="d0" type="number" min="0.05" max="50" step="any" required> km</span></label>
+        <label>50% are found inside <span><input id="d1" type="number" min="0.05" max="80" step="any" required> km</span></label>
+        <label>75% are found inside <span><input id="d2" type="number" min="0.05" max="100" step="any" required> km</span></label>
+        <label>95% are found inside <span><input id="d3" type="number" min="0.05" max="150" step="any" required> km</span></label>
+        <label>Found near a path or stream <span><input id="near" type="number" min="0" max="95" step="5" required> %</span></label>
+      </div>
+    </details>
+  </form>
+
+  <details>
+    <summary>Method and limits</summary>
+    <p><b>Where the person possibly is.</b> Statistics from earlier cases show how far from the last known point people are found. The app uses them for the distance. At each distance, it gives more probability to places that are quick to walk to, and to places near a path or stream. It removes places that the person could not walk to in the time.</p>
+    <p><b>Walking time.</b> The app calculates it in each terrain cell, uphill and downhill. Naismith's rule gives 5 km/h on a path and 4 km/h away from a path, and adds 10 minutes for each 100 m of climb. Langmuir's corrections change the time for descents. The app limits the speed on a gentle descent to 6 km/h. You can also select Tobler's rule or a model from 88,000 km of GPS tracks. Nobody can walk through deep water or on slopes steeper than 45 degrees, except on a path.</p>
+    <p><b>Segments.</b> One team can search one segment in one shift, travel included. Steep or thick ground gives smaller segments. The edges follow paths and streams where possible.</p>
+    <p><b>Chance to find the person.</b> A searcher sweeps a strip. Its width is the distance at which the searcher can see the person, multiplied by 1.8, 1.6 or 1.1 for bright, medium or dark clothes (Koester and others, 2014). One full sweep finds 63% of the persons in a segment, not 100%. The app gives the teams the segments that add the most to the total chance.</p>
+    <p><b>Path teams.</b> They walk paths and roads at 70% of the normal speed, and return to the base in the same shift.</p>
+    <p><b>Limits.</b> The speeds, the sight distances and the share near paths are examples. Use the values of your teams. The app does not know the plans, the health or the habits of the person, the weather, darkness, fences, river levels, mines, caves or cliffs smaller than a terrain cell. It does not include dogs, drones, helicopters or boats. It assumes that the person does not move during the search. An experienced search manager must make the decisions.</p>
+    <p>A low probability does not mean that the person is not there.</p>
+    <p><b>Safety.</b> The app does not check that a segment is safe. Steep slopes need teams with special training.</p>
+    <p><b>Privacy.</b> The last known point stays on your device. The app asks public servers for map data of the area around it.</p>
+    <p>Distance statistics: R. Koester, <i>Lost Person Behavior</i>, and the Journal of Search and Rescue 4(1), from the ISRID database. Terrain: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a> (AWS, Mapzen and others). Paths, roads and water: <a href="https://overturemaps.org">Overture Maps Foundation</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, Open Database License. Trees: Canopy Height Map v2, Meta and World Resources Institute, CC BY 4.0. Place search: <a href="https://www.geonames.org">GeoNames</a>, CC BY 4.0.</p>
+  </details>
+
+  <div id="action">
+    <button id="go" type="button">Make the search plan</button>
+    <div id="status" hidden>
+      <p><strong id="statusText" role="status" aria-live="polite"></strong> <span id="statusDetail"></span></p>
+      <button id="cancel" class="plain" type="button">Stop</button>
+      <progress id="bar" max="1" value="0" aria-labelledby="statusText"></progress>
+      <p id="clock" class="note"></p>
+    </div>
+  </div>
+</main>
+<script src="../vendor/leaflet/leaflet.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

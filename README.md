@@ -11,7 +11,8 @@ This repository is only for the static apps. The larger platform, Emergency Mapp
 | Tool | Folder | Status |
 |---|---|---|
 | Fire tower placement (module M05) | `fire-tower/` | Version 0.1 |
-| Road isolation and recovery (modules M10 and M15) | `road-isolation/` | Version 0.2 |
+| Road isolation and recovery (modules M10 and M15) | `road-isolation/` | Version 0.3 |
+| Search area planner (module M12) | `search-planner/` | Version 0.1 |
 
 ## Run
 
@@ -20,6 +21,7 @@ npm start          # then open http://localhost:8000
 npm test           # calculation tests (Node 22)
 python3 tests/browser.py        # fire tower page (needs Playwright, NumPy and Rasterio)
 python3 tests/browser_roads.py  # road page (needs Playwright, pyshp and pyarrow)
+python3 tests/browser_search.py # search page (needs Playwright and pyarrow)
 ```
 
 To publish, turn on GitHub Pages for the `main` branch and the root folder.
@@ -56,6 +58,25 @@ These tests use invented terrain. Nobody has compared the results with real towe
 - The tree map shows average heights in each terrain cell. If the terrain heights already include the tops of trees, some trees count two times.
 - The app does not include haze, light, roads, land ownership, power, buildings or cost.
 - Only land inside the area counts. Land at or below sea level counts as water.
+
+## Search area planner: method
+
+1. Load the terrain, the tree map, the paths, roads and water.
+2. Calculate the walking time of the person from the last known point, in 16 directions, uphill and downhill. The rules are Naismith with the Aitken and Langmuir corrections (default), Tobler, or a model from GPS tracks (arXiv 2303.16065).
+3. Distance statistics from earlier cases give the probability for each ring around the last known point. Inside a ring, a cell that is quick to reach gets more (weight = 1 / relative walking time squared). A set share (default 50%) goes to cells on a path or stream. Cells that the person could not reach get nothing.
+4. Calculate the search effort of each cell: area / (search speed x sweep width). Sweep width = sight distance x 1.8, 1.6 or 1.1 (Koester and others, 2014).
+5. Divide the most important ground into segments with equal effort: one team, one shift, 75% of the shift for the search. It costs more to cross a path or stream, so the edges follow them.
+6. Path teams: each team takes the path with the most probability for each hour and returns to the base in time.
+7. Area teams: time in the segment = shift - 2 x travel time. Coverage = people x time / effort. POD = 1 - exp(-coverage). Each shift uses the segments with the highest gain. Then the probabilities go down in the searched segments.
+
+### Test results
+
+- Walking rules agree with their published values. Walking times on flat ground are within 3% of the exact value in all directions.
+- On flat ground without obstacles, the probability map agrees with the distance statistics within 3 percentage points.
+- On practice terrain, 47 of 47 segments had between 94% and 103% of the planned work.
+- Middle segment size on invented hills was 0.48 km2. A published guide gives approximately 0.65 km2 for one ground team in one period.
+
+Nobody has compared the results with real searches. The share near paths, the search speeds and the sight distances are examples. The weight for the walking time is an assumption of this app, not a published model.
 
 ## Road isolation and recovery: method
 
