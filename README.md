@@ -28,7 +28,7 @@ To publish, turn on GitHub Pages for the `main` branch and the root folder.
 
 ## Index of the worldwide data
 
-`index/overture.json` lists the Overture Maps files and their locations. The workflow "Overture index" makes it from the public store. Overture deletes each release after approximately 60 days, so start the workflow again each month (Actions > Overture index > Run workflow). If the index is older than 50 days, the apps use the Overture catalogue.
+`index/overture.json` lists the Overture Maps files and their locations. The workflow "Overture index" makes it from the public store. Overture deletes each release after approximately 60 days, so the workflow runs automatically on day 25 of each month. You can also start it by hand (Actions > Overture index > Run workflow). If the index is older than 50 days, the apps use the Overture catalogue.
 
 ## Structure
 

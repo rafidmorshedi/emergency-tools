@@ -1,6 +1,7 @@
 name: Overture index
-# Makes the list of map data files again. Start it by hand after a new Overture release (each month).
+# Makes the list of map data files again. Overture usually publishes a release in the third week of each month.
 on:
+  schedule: [{ cron: '17 15 25 * *' }]  # Day 25 of each month, 15:17 UTC
   workflow_dispatch:
   push: { paths: [tools/build-index.mjs, .github/workflows/index.yml] }
 permissions: { contents: write }
