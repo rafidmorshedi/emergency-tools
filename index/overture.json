@@ -1,4 +1,4 @@
-{"release":"2026-12-16.0","made":"2027-01-01","types":{"segment":{"path":"theme=transportation/type=segment/","files":[["part-00000-0a992657-83c5-5416-8115-58f6b570abc2-c000.zstd.parquet",478548655,-180,-85.052,-86.677,19.049],
+{"release":"2026-12-16.0","made":"2027-01-02","types":{"segment":{"path":"theme=transportation/type=segment/","files":[["part-00000-0a992657-83c5-5416-8115-58f6b570abc2-c000.zstd.parquet",478548655,-180,-85.052,-86.677,19.049],
 ["part-00001-5eb17845-3f24-5d8b-91d0-efc3229efb7c-c000.zstd.parquet",385182455,-156.061,18.547,-86.771,20.92],
 ["part-00002-cbaad3a4-182d-55ba-9c3f-5a8127d0faa9-c000.zstd.parquet",432941931,-178.301,20.439,-100.028,31.706],
 ["part-00003-6636cee8-9e50-58ca-93b4-cdc6ff0ee220-c000.zstd.parquet",459380224,-100.521,18.126,-86.71,30.724],
